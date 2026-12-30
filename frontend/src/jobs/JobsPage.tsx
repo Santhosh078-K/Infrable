@@ -7,7 +7,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { formatApiErrorDetail, getToken } from "../services/api";
+import { formatApiErrorDetail } from "../services/api";
 import { GlassModal, useToast } from "../components/glass";
 import type { User } from "../types";
 
@@ -78,13 +78,11 @@ export function JobsPage({ user, initialTab = "jobs" }: JobsPageProps) {
   const canOperate = isAdmin || user.role === "operator";
 
   const apiFetch = async (url: string, opts: RequestInit = {}) => {
-    const token = getToken();
     const res = await fetch(url, {
       ...opts,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(opts.headers || {}),
+          ...(opts.headers || {}),
       },
     });
     if (!res.ok) {

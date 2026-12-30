@@ -1,4 +1,3 @@
-import { getToken } from "../services/api";
 
 export type RemoteAccessSection =
   | "ssh"
@@ -273,13 +272,9 @@ export async function remoteApiFetch<T = any>(
   url: string,
   opts: RequestInit = {}
 ): Promise<T> {
-  const token = getToken();
   const headers: Record<string, string> = {
     ...(opts.headers as Record<string, string> | undefined),
   };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
   if (!(opts.body instanceof FormData) && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }

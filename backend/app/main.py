@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -17,6 +18,30 @@ logging.basicConfig(
 logger = logging.getLogger("nexusops")
 
 settings = get_settings()
+
+
+def _run_schedule_tick() -> None:
+    """Evaluate due schedules in a short-lived DB session."""
+    from app.models.models import User
+
+    db = SessionLocal()
+    try:
+        operator = db.query(User).filter(User.is_active.is_(True), User.role == "administrator").first()
+        if operator:
+            jobs._evaluate_due_schedules(db, operator)
+    finally:
+        db.close()
+
+
+async def _schedule_poll_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(_run_schedule_tick)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Scheduled job poll failed")
+        await asyncio.sleep(15)
 
 
 @asynccontextmanager
@@ -42,6 +67,7 @@ async def lifespan(app: FastAPI):
         db.close()
     retry_task = None
     retry_stop = None
+    schedule_task = asyncio.create_task(_schedule_poll_loop()) if settings.ENABLE_AUTO_SCHEDULER else None
     try:
         from app.services.guacamole_service import (
             retry_pending_guacamole_revocations,
@@ -65,6 +91,12 @@ async def lifespan(app: FastAPI):
         )
         from app.services.vnc_tunnel_service import close_all_vnc_ssh_tunnels
 
+        if schedule_task:
+            schedule_task.cancel()
+            try:
+                await schedule_task
+            except asyncio.CancelledError:
+                pass
         await stop_revocation_retry_loop(retry_task, retry_stop)
         await close_all_vnc_ssh_tunnels()
         await close_all_active_tunnels_async()

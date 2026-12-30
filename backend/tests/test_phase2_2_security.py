@@ -14,7 +14,7 @@ client = TestClient(app)
 def _get_token(username: str, password: str) -> str:
     res = client.post("/api/auth/login", data={"username": username, "password": password})
     assert res.status_code == 200
-    return res.json()["access_token"]
+    return res.cookies.get("nexusops_session")
 
 
 def test_production_secret_key_validation():
@@ -26,7 +26,12 @@ def test_production_secret_key_validation():
     with pytest.raises(ValueError):
         short_prod.validate_production_secret()
 
-    strong_prod = Settings(APP_ENV="production", SECRET_KEY="a" * 64)
+    strong_prod = Settings(
+        APP_ENV="production",
+        SECRET_KEY="a" * 64,
+        DATABASE_URL="postgresql+psycopg://user:pass@localhost/nexusops",
+        JOB_WORKER_MODE="external",
+    )
     strong_prod.validate_production_secret()
 
 
@@ -62,6 +67,7 @@ def test_rbac_deactivate_missing_requires_administrator():
     # Create operator & viewer tokens directly to test RBAC
     op_token = create_access_token("op_user", "operator")
     # Even if user doesn't exist in DB, get_current_user returns 401; test with unauthenticated/viewer
+    client.cookies.clear()
     unauth = client.post(
         "/api/inventory/import/commit",
         json={"ini_content": "[linux]\nx ansible_host=10.0.0.1\n", "deactivate_missing": True},

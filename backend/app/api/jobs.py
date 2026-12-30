@@ -551,6 +551,10 @@ def evaluate_due_schedules(
     db: Session = Depends(get_db),
     user: User = Depends(require_operator),
 ):
+    return _evaluate_due_schedules(db, user)
+
+
+def _evaluate_due_schedules(db: Session, user: User) -> dict:
     now = datetime.now(timezone.utc)
     due = (
         db.query(Schedule)
@@ -685,6 +689,7 @@ def evaluate_due_schedules(
         )
 
     return {"triggered": triggered, "delayed": delayed}
+
 
 
 # ---------------------------------------------------------------------------

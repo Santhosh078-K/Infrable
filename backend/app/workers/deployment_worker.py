@@ -400,6 +400,8 @@ def run_deployment_job(deployment_id: int, target_hostnames: Optional[List[str]]
 
 
 def launch_deployment_thread(deployment_id: int, target_hostnames: Optional[List[str]] = None) -> None:
+    if settings.JOB_WORKER_MODE.lower() == "external":
+        return
     t = threading.Thread(
         target=run_deployment_job,
         args=(deployment_id, target_hostnames),

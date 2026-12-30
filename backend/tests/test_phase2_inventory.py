@@ -13,7 +13,7 @@ def _get_admin_token() -> str:
         data={"username": "admin", "password": "admin"},
     )
     assert res.status_code == 200
-    return res.json()["access_token"]
+    return res.cookies.get("nexusops_session")
 
 
 SAMPLE_INI = """

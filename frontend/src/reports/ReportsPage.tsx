@@ -11,7 +11,6 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { getToken } from "../services/api";
 
 interface ReportExecutionItem {
   id: number;
@@ -65,9 +64,8 @@ export function ReportsPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = getToken();
-      const res = await fetch(`/api/reports/executions${buildQuery()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        const res = await fetch(`/api/reports/executions${buildQuery()}`, {
+        headers: {},
       });
       if (!res.ok) throw new Error("Failed to load execution reports");
       const data = await res.json();
@@ -85,9 +83,8 @@ export function ReportsPage() {
   }, [loadReports]);
 
   const downloadBlob = async (url: string, filename: string) => {
-    const token = getToken();
     const res = await fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: {},
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));

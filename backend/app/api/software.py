@@ -391,6 +391,8 @@ def retry_failed_hosts(
             r.verification_status = "pending"
             r.error_message = None
 
+    # Persist the retry scope so an external queue worker receives the same host subset.
+    dep.target_hosts = json.dumps(failed_hosts)
     dep.status = "queued"
     dep.completed_at = None
     dep.locked_by = None

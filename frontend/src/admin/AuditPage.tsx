@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
-import { getToken } from "../services/api";
 
 export function AuditPage() {
   const [logs, setLogs] = useState<any[]>([]);
@@ -13,8 +12,7 @@ export function AuditPage() {
     setLoading(true);
     setError(null);
     try {
-      const token = getToken();
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const headers: Record<string, string> = {};
       const qs = actionFilter ? `?action=${encodeURIComponent(actionFilter)}` : "";
       const [lRes, cRes] = await Promise.all([
         fetch(`/api/audit-logs${qs}`, { headers }),

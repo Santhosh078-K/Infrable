@@ -1,30 +1,9 @@
 import type { DashboardStats, User } from "../types";
 
-const TOKEN_KEY = "nexusops_token";
-
 let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
-}
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string, rememberMe = true): void {
-  if (rememberMe) {
-    sessionStorage.removeItem(TOKEN_KEY);
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-    sessionStorage.setItem(TOKEN_KEY, token);
-  }
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(TOKEN_KEY);
 }
 
 export function formatApiErrorDetail(payload: unknown, fallback = "Request failed"): string {
@@ -49,13 +28,7 @@ export function formatApiErrorDetail(payload: unknown, fallback = "Request faile
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string>),
-  };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
+  const headers: Record<string, string> = { ...(options.headers as Record<string, string>) };
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
   if (
     !hasContentType &&
@@ -68,7 +41,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
     if (res.status === 401 && path !== "/api/auth/login" && onUnauthorized) {
-      clearToken();
       onUnauthorized();
     }
     const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -85,13 +57,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export async function downloadAuthenticatedBlob(path: string, filename: string): Promise<void> {
-  const token = getToken();
   const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
   const res = await fetch(path, { headers });
   if (!res.ok) {
     if (res.status === 401 && onUnauthorized) {
-      clearToken();
       onUnauthorized();
     }
     const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -112,28 +81,19 @@ export async function login(
   username: string,
   password: string,
   rememberMe = true
-): Promise<string> {
-  const body = new URLSearchParams({ username, password });
-  const data = await request<{ access_token: string }>("/api/auth/login", {
+): Promise<void> {
+  const body = new URLSearchParams({ username, password, remember_me: String(rememberMe) });
+  await request<{ status: string }>("/api/auth/login", {
     method: "POST",
     body,
   });
-  setToken(data.access_token, rememberMe);
-  return data.access_token;
 }
 
 export async function logout(): Promise<void> {
   try {
-    if (getToken()) {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-    }
+    await fetch("/api/auth/logout", { method: "POST" });
   } catch {
-    // Best-effort server revocation; always clear local token below
-  } finally {
-    clearToken();
+    // Server revocation is best effort when offline; the cookie expires automatically.
   }
 }
 
@@ -487,10 +447,9 @@ export async function updateSoftwarePackage(
 }
 
 export async function deleteSoftwarePackage(id: number): Promise<void> {
-  const token = getToken();
   const res = await fetch(`/api/software/packages/${id}`, {
     method: "DELETE",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: {},
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));

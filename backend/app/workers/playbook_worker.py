@@ -256,6 +256,8 @@ def dispatch_existing_playbook_job(
     extra_vars: Optional[Dict[str, Any]] = None,
 ) -> Job:
     """Dispatch an already-persisted queued Job on a background worker thread."""
+    if get_settings().JOB_WORKER_MODE.lower() == "external":
+        return job
     recover_stale_playbook_jobs(db)
     clean_vars = extra_vars if isinstance(extra_vars, dict) else {}
     t = threading.Thread(

@@ -16,7 +16,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import { downloadAuthenticatedBlob, formatApiErrorDetail, getToken } from "../services/api";
+import { downloadAuthenticatedBlob, formatApiErrorDetail } from "../services/api";
 import {
   ConfirmDialog,
   GlassCard,
@@ -60,12 +60,10 @@ interface IncidentItem {
 }
 
 async function autoApi<T>(url: string, opts: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const res = await fetch(url, {
     ...opts,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.headers as Record<string, string>),
     },
   });

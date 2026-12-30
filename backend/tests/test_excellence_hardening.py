@@ -106,7 +106,7 @@ def test_jwt_session_persistence_logout_and_password_reset_revocation(client: Te
             data={"username": user_name, "password": "StrongPass@123"},
         )
         assert login_res.status_code == 200
-        tok = login_res.json()["access_token"]
+        tok = login_res.cookies.get("nexusops_session")
         h = {"Authorization": f"Bearer {tok}"}
 
         assert client.get("/api/auth/me", headers=h).status_code == 200
@@ -120,14 +120,14 @@ def test_jwt_session_persistence_logout_and_password_reset_revocation(client: Te
         tok2 = client.post(
             "/api/auth/login",
             data={"username": user_name, "password": "StrongPass@123"},
-        ).json()["access_token"]
+        ).cookies.get("nexusops_session")
         h2 = {"Authorization": f"Bearer {tok2}"}
         assert client.get("/api/auth/me", headers=h2).status_code == 200
 
         admin_tok = client.post(
             "/api/auth/login",
             data={"username": admin_name, "password": "StrongPass@123"},
-        ).json()["access_token"]
+        ).cookies.get("nexusops_session")
         admin_h = {"Authorization": f"Bearer {admin_tok}"}
         rp = client.post(
             f"/api/users/{user_id}/reset-password",

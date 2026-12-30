@@ -19,7 +19,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import { downloadAuthenticatedBlob, formatApiErrorDetail, getToken } from "../services/api";
+import { downloadAuthenticatedBlob, formatApiErrorDetail } from "../services/api";
 import type { InventoryHost, User } from "../types";
 import type {
   AIAgentItem,
@@ -44,12 +44,10 @@ const SLASH_PRESETS = [
 ];
 
 async function aiApi<T>(url: string, opts: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const res = await fetch(url, {
     ...opts,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.headers as Record<string, string>),
     },
   });
@@ -309,12 +307,11 @@ export function AiCommandCenterPage({
         { id: tempAsstId, role: "assistant", content: "", plan_summary: null, slash_command: null, status: "streaming", model_name: activeSession?.model_name ?? null, created_at: new Date().toISOString() },
       ]);
 
-      const token = getToken();
       const res = await fetch(`/api/ai/command-center/sessions/${sessionUuid}/stream`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+
         },
         body: JSON.stringify({ message: text }),
         signal: controller.signal,

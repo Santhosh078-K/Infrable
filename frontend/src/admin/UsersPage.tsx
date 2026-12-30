@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Plus, RefreshCw, Shield, Users, XCircle } from "lucide-react";
-import { formatApiErrorDetail, getToken } from "../services/api";
+import { formatApiErrorDetail } from "../services/api";
 import { GlassModal, useToast } from "../components/glass";
 
 export function UsersPage() {
@@ -25,13 +25,11 @@ export function UsersPage() {
   const [roleName, setRoleName] = useState("");
 
   const apiFetch = async (url: string, opts: RequestInit = {}) => {
-    const token = getToken();
     const res = await fetch(url, {
       ...opts,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+        },
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));

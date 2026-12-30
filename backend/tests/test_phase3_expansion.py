@@ -9,7 +9,7 @@ client = TestClient(app)
 def _get_admin_token() -> str:
     res = client.post("/api/auth/login", data={"username": "admin", "password": "admin"})
     assert res.status_code == 200
-    return res.json()["access_token"]
+    return res.cookies.get("nexusops_session")
 
 
 def test_inventory_host_and_group_crud_and_export():

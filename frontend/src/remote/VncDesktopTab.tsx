@@ -24,7 +24,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { getToken } from "../services/api";
 import {
   formatDuration,
   formatRelativeTime,
@@ -165,13 +164,11 @@ export function VncDesktopTab({
 
   useEffect(() => {
     const closeOpenSessions = () => {
-      const token = getToken();
-      if (!token) return;
       for (const tab of activeTabsRef.current) {
         fetch(`/api/vnc/sessions/${tab.sessionUuid}/close`, {
           method: "POST",
           keepalive: true,
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {},
         }).catch(() => {});
       }
     };

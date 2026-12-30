@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Monitor, Plus, RefreshCw, Server, Terminal } from "lucide-react";
-import { getToken } from "../services/api";
 
 interface OnboardingPageProps {
   initialOs?: "windows" | "linux";
@@ -26,13 +25,11 @@ export function OnboardingPage({ initialOs = "windows" }: OnboardingPageProps) {
   }, [initialOs]);
 
   const apiFetch = async (url: string, opts: RequestInit = {}) => {
-    const token = getToken();
     const res = await fetch(url, {
       ...opts,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+        },
     });
     if (!res.ok) {
       const e = await res.json().catch(() => ({ detail: res.statusText }));

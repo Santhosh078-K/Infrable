@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { ShieldAlert } from "lucide-react";
-import { getToken } from "../services/api";
 
 interface Recommendation {
   title: string;
@@ -17,7 +16,7 @@ export function RecommendationsPage() {
   useEffect(() => {
     setError(null);
     fetch(`/api/playbooks/recommendations?os_type=${osType}`, {
-      headers: { Authorization: `Bearer ${getToken()}` },
+      headers: {},
     })
       .then(async (r) => {
         if (!r.ok) {

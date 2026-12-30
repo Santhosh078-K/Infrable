@@ -73,6 +73,14 @@ On first startup (when no users exist), NEXUSOPS creates the initial `admin` acc
 
 > **Important:** Set a strong `SECRET_KEY` (>= 32 random chars) and `APP_ENV=production` in `backend/.env` before deploying to a production LAN.
 
+Production startup requires PostgreSQL. Install the backend requirements and set a SQLAlchemy URL such as `DATABASE_URL=postgresql+psycopg://nexusops:...@127.0.0.1:5432/nexusops`. Keep `JOB_WORKER_MODE=external` and run a separate worker process from `backend/`:
+
+```bash
+.venv/bin/python -m app.worker
+```
+
+The API persists queued playbook, software deployment, and connectivity jobs; the worker claims and runs them independently of API process restarts. Run one or more worker processes under your service manager. Local development keeps `JOB_WORKER_MODE=inline`. Due schedules are evaluated automatically by the API every 15 seconds; `ENABLE_AUTO_SCHEDULER=false` disables that poller.
+
 ---
 
 ## Running Tests
@@ -96,7 +104,7 @@ npm run build
 
 ## Security & AI Policy Notes
 
-- **Sessions & Logout:** Login issues HS256 JWTs bound to DB-backed `UserSession` (`jti`). `POST /api/auth/logout`, password resets, role changes, and account deactivation revoke active sessions immediately.
+- **Sessions & Logout:** Login issues an HS256 JWT in an HttpOnly, SameSite=Strict cookie; the token is not returned in JSON or stored in browser storage. State-changing cookie requests require an allowed `Origin`. Sessions are bound to DB-backed `UserSession` (`jti`); logout, password resets, role changes, and account deactivation revoke active sessions.
 - **Secret Redaction & Encryption:** Credentials use `MultiFernet` (`CREDENTIAL_ENCRYPTION_KEY`); `backend/app/core/redaction.py` redacts passwords, quoted values, `Bearer`/`Basic` headers, `x-api-key`, URL userinfo, and PEM private keys.
 - **Playbook Drift & SSRF:** All playbook execution paths enforce `approved=True`, `validation_status="valid"`, and SHA-256 content-hash verification. Software cache downloads disable blind redirects and validate every hop against the allowlist and SSRF IP rules.
 - **AI Command Center:** Defaults to local Ollama (`ALLOW_EXTERNAL_AI_PROVIDERS=false`). Tools execute via an allowlist with isolated DB sessions, timeouts, audit logs, and mandatory approval for modifying actions.

@@ -8,7 +8,7 @@ import {
   Settings,
   Unplug,
 } from "lucide-react";
-import { formatApiErrorDetail, getToken } from "../services/api";
+import { formatApiErrorDetail } from "../services/api";
 import { ConfirmDialog, GlassModal, useToast } from "../components/glass";
 import type { User } from "../types";
 
@@ -37,13 +37,11 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
   const canOperate = isAdmin || user.role === "operator";
 
   const apiFetch = async (url: string, opts: RequestInit = {}) => {
-    const token = getToken();
     const res = await fetch(url, {
       ...opts,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+        },
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));

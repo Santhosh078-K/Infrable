@@ -3,7 +3,7 @@ import { AppLayout, type NavSection } from "./layouts/AppLayout";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/glass";
 import { usePathname } from "./public/usePublicRoute";
-import { clearToken, fetchMe, getToken, logout, setUnauthorizedHandler } from "./services/api";
+import { fetchMe, logout, setUnauthorizedHandler } from "./services/api";
 import type { User } from "./types";
 
 // Lazy-load heavy modules and public marketing pages for fast initial load
@@ -109,17 +109,10 @@ export function App() {
   }, [navigate]);
 
   const loadUser = useCallback(async () => {
-    const token = getToken();
-    if (!token) {
-      setUser(null);
-      setCheckingAuth(false);
-      return;
-    }
     try {
       const me = await fetchMe();
       setUser(me);
     } catch {
-      clearToken();
       setUser(null);
     } finally {
       setCheckingAuth(false);

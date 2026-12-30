@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.worker_id import (
     LeaseHeartbeat,
@@ -218,6 +219,7 @@ def enqueue_connectivity_job(db: Session, host_id: int, user_id: int) -> Connect
     db.commit()
     db.refresh(job)
 
-    t = threading.Thread(target=run_connectivity_job, args=(job.id,), daemon=True)
-    t.start()
+    if get_settings().JOB_WORKER_MODE.lower() != "external":
+        t = threading.Thread(target=run_connectivity_job, args=(job.id,), daemon=True)
+        t.start()
     return job

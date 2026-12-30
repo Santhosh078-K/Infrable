@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Bot, Play, RefreshCw, Sparkles, Wrench } from "lucide-react";
-import { getToken } from "../services/api";
 import type { User } from "../types";
 
 interface AiAssistantPageProps {
@@ -30,13 +29,11 @@ export function AiAssistantPage({ initialPrompt = "", user }: AiAssistantPagePro
   }, [initialPrompt]);
 
   const apiFetch = async (url: string, opts: RequestInit = {}) => {
-    const token = getToken();
     const res = await fetch(url, {
       ...opts,
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+        },
     });
     if (!res.ok) {
       const e = await res.json().catch(() => ({ detail: res.statusText }));

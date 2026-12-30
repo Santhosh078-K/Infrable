@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Sparkles, Wand2 } from "lucide-react";
-import { createPlaybook, getToken } from "../services/api";
+import { createPlaybook } from "../services/api";
 import type { User } from "../types";
 
 interface TemplateItem {
@@ -29,7 +29,7 @@ export function PlaybookStudioPage({ user }: { user?: User }) {
 
   useEffect(() => {
     fetch("/api/playbooks/templates", {
-      headers: { Authorization: `Bearer ${getToken()}` },
+      headers: {},
     })
       .then(async (r) => {
         if (!r.ok) {
@@ -54,7 +54,7 @@ export function PlaybookStudioPage({ user }: { user?: User }) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`,
+
         },
         body: JSON.stringify({ prompt, os_type: osType }),
       });

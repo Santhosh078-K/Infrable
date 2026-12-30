@@ -18,7 +18,6 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { getToken } from "../services/api";
 import {
   formatBytes,
   formatRelativeTime,
@@ -200,8 +199,6 @@ export function SftpTab({ hosts, profiles, initialTarget, onConsumeTarget }: Sft
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/terminal/sftp/${t.hostId}/upload?${qs.toString()}`);
-    const token = getToken();
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
 
     const newItem: QueueItem = {
       id,
@@ -321,9 +318,8 @@ export function SftpTab({ hosts, profiles, initialTarget, onConsumeTarget }: Sft
         ssh_port: String(t.port),
       });
       if (t.profileId) qs.set("profile_id", String(t.profileId));
-      const token = getToken();
       const res = await fetch(`/api/terminal/sftp/${t.hostId}/download?${qs.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: {},
         signal: ac.signal,
       });
       if (!res.ok) {

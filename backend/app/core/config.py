@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     PLAYBOOK_TIMEOUT_SECONDS: int = 300
     DEPLOYMENT_TIMEOUT_SECONDS: int = 600
     ENABLE_AUTO_SCHEDULER: bool = True
+    JOB_WORKER_MODE: str = "inline"
+    JOB_WORKER_POLL_SECONDS: float = 2.0
     ALLOW_EXTERNAL_AI_PROVIDERS: bool = False
 
     SOFTWARE_REPO_URL: str = "http://localhost:8080/repository"
@@ -75,6 +77,16 @@ class Settings(BaseSettings):
                 "Startup blocked: SECRET_KEY must be set to a strong random value (>= 32 characters). "
                 "Generate one with: openssl rand -hex 32"
             )
+        if self.APP_ENV.lower() == "production" and self.DATABASE_URL.startswith("sqlite"):
+            raise ValueError(
+                "Startup blocked: production requires PostgreSQL for concurrent API and job-worker access."
+            )
+        if self.APP_ENV.lower() == "production" and self.JOB_WORKER_MODE.lower() != "external":
+            raise ValueError(
+                "Startup blocked: production requires JOB_WORKER_MODE=external and a separate `python -m app.worker` process."
+            )
+        if self.JOB_WORKER_MODE.lower() not in {"inline", "external"}:
+            raise ValueError("JOB_WORKER_MODE must be either 'inline' or 'external'.")
 
     @property
     def allowed_inventory_dirs_list(self) -> List[Path]:

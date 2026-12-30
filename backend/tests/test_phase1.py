@@ -37,13 +37,32 @@ def test_login_and_me(client):
         data={"username": "admin", "password": "admin"},
     )
     assert res.status_code == 200
-    token = res.json()["access_token"]
-    assert token
+    assert "access_token" not in res.json()
 
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    me = client.get("/api/auth/me")
     assert me.status_code == 200
     assert me.json()["username"] == "admin"
     assert me.json()["role"] == "administrator"
+
+
+def test_login_uses_http_only_cookie_and_rejects_cross_origin_mutations(client):
+    login_res = client.post(
+        "/api/auth/login",
+        data={"username": "admin", "password": "admin", "remember_me": "false"},
+    )
+    assert login_res.status_code == 200
+    cookie = login_res.headers.get("set-cookie", "").lower()
+    assert "nexusops_session=" in cookie
+    assert "httponly" in cookie
+    assert "samesite=strict" in cookie
+    assert "max-age=" not in cookie
+
+    # Same-origin cookie auth works without JavaScript handling a bearer token.
+    assert client.get("/api/auth/me").status_code == 200
+    blocked = client.post("/api/auth/logout")
+    assert blocked.status_code == 403
+    allowed = client.post("/api/auth/logout", headers={"Origin": "http://localhost:5173"})
+    assert allowed.status_code == 200
 
 
 def test_rbac_and_dashboard(client):
@@ -51,10 +70,11 @@ def test_rbac_and_dashboard(client):
         "/api/auth/login",
         data={"username": "admin", "password": "admin"},
     )
-    token = res.json()["access_token"]
+    token = res.cookies.get("nexusops_session")
     headers = {"Authorization": f"Bearer {token}"}
 
     # Unauthenticated dashboard fails
+    client.cookies.clear()
     assert client.get("/api/dashboard/stats").status_code == 401
 
     # Authenticated dashboard succeeds
