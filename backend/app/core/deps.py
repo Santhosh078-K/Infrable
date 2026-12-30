@@ -1,25 +1,35 @@
 from typing import Callable, List
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.models.models import User, UserSession
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request,
+    token: str | None = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
 ) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    payload = decode_access_token(token)
+    cookie_token = request.cookies.get("nexusops_session")
+    auth_token = token or cookie_token
+    if cookie_token and not token and request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin", "").rstrip("/")
+        allowed_origins = {item.rstrip("/") for item in get_settings().cors_origins_list}
+        if not origin or origin not in allowed_origins:
+            raise HTTPException(status_code=403, detail="Cross-origin request rejected")
+    payload = decode_access_token(auth_token) if auth_token else None
     if payload is None:
         raise credentials_exception
     username: str | None = payload.get("sub")

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
@@ -59,9 +59,10 @@ def _clear_failures(db: Session, key: str) -> None:
     db.commit()
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login")
 def login(
     request: Request,
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -113,11 +114,21 @@ def login(
         )
     )
     db.commit()
-    return TokenResponse(access_token=token)
+    response.set_cookie(
+        key="nexusops_session",
+        value=token,
+        httponly=True,
+        secure=settings.APP_ENV.lower() == "production",
+        samesite="strict",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    return {"status": "authenticated"}
 
 
 @router.post("/logout")
 def logout(
+    response: Response,
     token: str = Depends(oauth2_scheme),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -141,6 +152,13 @@ def logout(
         )
     )
     db.commit()
+    response.delete_cookie(
+        key="nexusops_session",
+        httponly=True,
+        secure=get_settings().APP_ENV.lower() == "production",
+        samesite="strict",
+        path="/",
+    )
     return {"status": "logged_out"}
 
 
