@@ -110,6 +110,22 @@ npm run build
 
 ---
 
+## Phase 8: Autonomous Operations Engine
+
+**Core loop:** `AI recommends -> NexusOps validates & authorizes -> Ansible executes -> Zabbix verifies`
+
+- **Database & Migration:** `c9e5f6a7b808` (`incidents`, `incident_events`, `incident_investigations`, `remediation_recommendations`, `remediation_approvals`, `remediation_executions`, `recovery_verifications`).
+- **Webhook Authentication:** Set `ZABBIX_WEBHOOK_SECRET` in `backend/.env` and send it via the `X-NexusOps-Webhook-Secret` header to `POST /api/autonomous-ops/webhooks/zabbix`.
+- **Example Disk-Space Incident Workflow:**
+  1. Zabbix alerts `Linux disk usage above 95%` on `prod-linux-01` -> `ingest_zabbix_alert()` creates/correlates `INC-XXXXXXXX` (`DETECTED`).
+  2. `POST /api/autonomous-ops/incidents/{id}/investigate` gathers real inventory, connectivity, job, deployment, and Zabbix facts, then queries the configured AI provider (`INVESTIGATING`, clearly flagging `incomplete` if evidence/provider is unavailable).
+  3. `POST /api/autonomous-ops/incidents/{id}/recommend` binds a validated playbook + `extra_vars` to a SHA-256 `parameters_hash` and opens a `pending` `RemediationApproval` (`PENDING_APPROVAL`).
+  4. Administrator approves (`POST /api/autonomous-ops/approvals/{approval_id}/approve` -> `APPROVED`). Any parameter change invalidates the approval (`409 Conflict`).
+  5. `POST /api/autonomous-ops/incidents/{id}/execute` revalidates approval, hash, host, and playbook, then atomically dispatches Ansible (`EXECUTING`).
+  6. `POST /api/autonomous-ops/incidents/{id}/verify` queries Zabbix `problem.get` to confirm the alert cleared (`RESOLVED`) or escalates (`ESCALATED`).
+
+---
+
 ## SQLite Backup & Restore
 
 ```bash

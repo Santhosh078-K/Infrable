@@ -44,6 +44,7 @@ export type NavSection =
   | "recommendations"
   | "ai"
   | "ai_center"
+  | "autonomous_ops"
   | "jobs"
   | "schedules"
   | "deployments"
@@ -79,6 +80,7 @@ const PRIMARY_NAV: NavItem[] = [
   { id: "recommendations", label: "Suggested", group: "Automation", icon: FileCode2, description: "Recommended starter playbooks" },
   { id: "jobs", label: "Jobs & Queue", group: "Automation", icon: Workflow, description: "Live & historical playbook runs" },
   { id: "ai_center", label: "AI Command Center", group: "AI Operations", icon: Bot, description: "Multi-agent ops workspace" },
+  { id: "autonomous_ops", label: "Autonomous Ops", group: "AI Operations", icon: Activity, description: "Incident detection & remediation" },
   { id: "ai", label: "Local AI (Legacy)", group: "AI Operations", icon: Bot, description: "Direct Ollama generator" },
   { id: "deployments", label: "Deployments", group: "Software", icon: Package, description: "MSI, EXE & DEB rollout manager" },
   { id: "remote", label: "Remote Access", group: "Remote", icon: Terminal, adminOnly: true, description: "SSH, SFTP, Tunnels, VNC & RDP" },
@@ -385,7 +387,13 @@ export function AppLayout({
         <div className="relative z-10 p-3 mt-auto">
           <div className="relative">
             <button
-              onClick={() => setProfileMenuOpen((v) => !v)}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setProfileMenuOpen((v) => !v);
+              }}
+              aria-expanded={profileMenuOpen}
+              aria-haspopup="menu"
               className={`glass-panel w-full rounded-2xl p-2.5 flex items-center gap-2.5 hover:border-nx-border-strong transition-colors ${
                 isCollapsed ? "justify-center" : ""
               }`}

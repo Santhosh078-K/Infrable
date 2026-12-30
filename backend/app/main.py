@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import ai_command_center, auth, dashboard, enterprise, inventory, jobs, onboarding_ai, playbooks, rdp, reports, software, terminal, users, vnc, zabbix
+from app.api import ai_command_center, auth, autonomous_ops, dashboard, enterprise, inventory, jobs, onboarding_ai, playbooks, rdp, reports, software, terminal, users, vnc, zabbix
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.init_db import init_db
@@ -107,6 +107,7 @@ app.include_router(reports.router)
 app.include_router(jobs.router)
 app.include_router(enterprise.router)
 app.include_router(zabbix.router)
+app.include_router(autonomous_ops.router)
 app.include_router(onboarding_ai.router)
 app.include_router(ai_command_center.router)
 app.include_router(terminal.router)

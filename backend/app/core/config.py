@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     SOFTWARE_REPO_URL: str = "http://localhost:8080/repository"
     ZABBIX_URL: str = ""
     ZABBIX_API_TOKEN: str = ""
+    ZABBIX_WEBHOOK_SECRET: str = ""
 
     # Remote Access / Guacamole RDP & VNC Gateway
     GUACAMOLE_URL: str = ""

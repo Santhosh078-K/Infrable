@@ -23,6 +23,7 @@ const MonitoringPage = lazy(() => import("./monitoring/MonitoringPage").then((m)
 const OnboardingPage = lazy(() => import("./onboarding/OnboardingPage").then((m) => ({ default: m.OnboardingPage })));
 const AiAssistantPage = lazy(() => import("./ai/AiAssistantPage").then((m) => ({ default: m.AiAssistantPage })));
 const AiCommandCenterPage = lazy(() => import("./ai/AiCommandCenterPage").then((m) => ({ default: m.AiCommandCenterPage })));
+const AutonomousOpsPage = lazy(() => import("./autonomous/AutonomousOpsPage").then((m) => ({ default: m.AutonomousOpsPage })));
 const RemoteAccessPage = lazy(() => import("./remote/RemoteAccessPage").then((m) => ({ default: m.RemoteAccessPage })));
 const PublicLayout = lazy(() => import("./public/components/PublicLayout").then((m) => ({ default: m.PublicLayout })));
 const HomePage = lazy(() => import("./public/pages/HomePage").then((m) => ({ default: m.HomePage })));
@@ -52,6 +53,7 @@ const VALID_SECTIONS = new Set<NavSection>([
   "settings",
   "ai",
   "ai_center",
+  "autonomous_ops",
 ]);
 
 function sectionFromPathname(pathname: string): NavSection {
@@ -272,6 +274,7 @@ export function App() {
             {activeSection === "ai_center" && (
               <AiCommandCenterPage user={user} initialPrompt={aiInitialPrompt} />
             )}
+            {activeSection === "autonomous_ops" && <AutonomousOpsPage user={user} />}
             {(activeSection === "remote" || activeSection === "terminal") && (
               <RemoteAccessPage initialSection="ssh" />
             )}

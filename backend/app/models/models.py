@@ -998,3 +998,188 @@ class AIUsageLog(Base):
     duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: Autonomous Operations Engine Models
+# ---------------------------------------------------------------------------
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    correlation_key: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    category: Mapped[str] = mapped_column(String(64), nullable=False, default="resource", index=True)
+    severity: Mapped[str] = mapped_column(String(32), nullable=False, default="warning", index=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="DETECTED", index=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="zabbix")
+    zabbix_event_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    host_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("inventory_hosts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    hostname: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    assigned_to_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    acknowledged_by_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    events: Mapped[List["IncidentEvent"]] = relationship(
+        "IncidentEvent", back_populates="incident", cascade="all, delete-orphan"
+    )
+    investigations: Mapped[List["IncidentInvestigation"]] = relationship(
+        "IncidentInvestigation", back_populates="incident", cascade="all, delete-orphan"
+    )
+    recommendations: Mapped[List["RemediationRecommendation"]] = relationship(
+        "RemediationRecommendation", back_populates="incident", cascade="all, delete-orphan"
+    )
+
+
+class IncidentEvent(Base):
+    __tablename__ = "incident_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    external_event_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    actor_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    payload_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    incident: Mapped["Incident"] = relationship("Incident", back_populates="events")
+
+
+class IncidentInvestigation(Base):
+    __tablename__ = "incident_investigations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="completed")
+    confirmed_facts_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    hypotheses_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    evidence_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    operational_impact: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    incomplete_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    provider_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    model_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    incident: Mapped["Incident"] = relationship("Incident", back_populates="investigations")
+
+
+class RemediationRecommendation(Base):
+    __tablename__ = "remediation_recommendations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    host_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("inventory_hosts.id", ondelete="SET NULL"), nullable=True
+    )
+    root_cause_hypothesis: Mapped[str] = mapped_column(Text, nullable=False)
+    supporting_evidence: Mapped[str] = mapped_column(Text, nullable=False)
+    proposed_action: Mapped[str] = mapped_column(Text, nullable=False)
+    playbook_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("playbooks.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    extra_vars_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    parameters_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    risk_level: Mapped[str] = mapped_column(String(32), nullable=False, default="medium")
+    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    rollback_strategy: Mapped[str] = mapped_column(Text, nullable=False)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    incident: Mapped["Incident"] = relationship("Incident", back_populates="recommendations")
+
+
+class RemediationApproval(Base):
+    __tablename__ = "remediation_approvals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    recommendation_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("remediation_recommendations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    parameters_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    requested_by_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decision_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class RemediationExecution(Base):
+    __tablename__ = "remediation_executions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    recommendation_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("remediation_recommendations.id", ondelete="CASCADE"), nullable=False
+    )
+    approval_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("remediation_approvals.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", index=True)
+    timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    output_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    executed_by_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RecoveryVerification(Base):
+    __tablename__ = "recovery_verifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    execution_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("remediation_executions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="verifying", index=True)
+    interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
+    max_duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=180)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    threshold_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    zabbix_check_detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
