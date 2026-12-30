@@ -1,20 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
-  Bell,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Cpu,
   Plus,
   RefreshCw,
   RotateCcw,
-  Shield,
   Terminal,
   Trash2,
   XCircle,
 } from "lucide-react";
-import { getToken } from "../services/api";
+import { formatApiErrorDetail, getToken } from "../services/api";
+import { GlassModal, useToast } from "../components/glass";
 import type { User } from "../types";
 
 interface JobsPageProps {
@@ -70,7 +64,12 @@ export function JobsPage({ user, initialTab = "jobs" }: JobsPageProps) {
   const [summary, setSummary] = useState<JobSummary | null>(null);
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const { pushToast } = useToast();
   const [windows, setWindows] = useState<WindowItem[]>([]);
+  const [windowModalOpen, setWindowModalOpen] = useState(false);
+  const [winName, setWinName] = useState("");
+  const [winStart, setWinStart] = useState("0");
+  const [winEnd, setWinEnd] = useState("6");
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -360,22 +359,14 @@ export function JobsPage({ user, initialTab = "jobs" }: JobsPageProps) {
             <h3 className="text-xs font-semibold text-nx-text">Approved Maintenance Windows (UTC)</h3>
             {isAdmin && (
               <button
-                onClick={async () => {
-                  const name = window.prompt("Maintenance Window Name:");
-                  if (name) {
-                    try {
-                      setError(null);
-                      await apiFetch("/api/maintenance-windows", {
-                        method: "POST",
-                        body: JSON.stringify({ name, start_hour_utc: 0, end_hour_utc: 6, days_of_week: "0,1,2,3,4,5,6", is_active: true }),
-                      });
-                      await loadAll();
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : "Failed to create maintenance window");
-                    }
-                  }
+                type="button"
+                onClick={() => {
+                  setWinName("");
+                  setWinStart("0");
+                  setWinEnd("6");
+                  setWindowModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs cursor-pointer"
               >
                 <Plus size={12} /> Add Window
               </button>
@@ -411,6 +402,65 @@ export function JobsPage({ user, initialTab = "jobs" }: JobsPageProps) {
           ))}
         </div>
       )}
+
+      <GlassModal
+        open={windowModalOpen}
+        title="Add Maintenance Window"
+        description="Define an approved UTC execution window for scheduled automation."
+        onClose={() => setWindowModalOpen(false)}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button type="button" onClick={() => setWindowModalOpen(false)} className="px-3 py-1.5 rounded-xl bg-nx-chip border border-nx text-xs text-nx-secondary cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!winName.trim()}
+              onClick={async () => {
+                try {
+                  setError(null);
+                  await apiFetch("/api/maintenance-windows", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      name: winName.trim(),
+                      start_hour_utc: Math.max(0, Math.min(23, Number(winStart) || 0)),
+                      end_hour_utc: Math.max(0, Math.min(23, Number(winEnd) || 6)),
+                      days_of_week: "0,1,2,3,4,5,6",
+                      is_active: true,
+                    }),
+                  });
+                  setWindowModalOpen(false);
+                  pushToast("Maintenance window created", "success");
+                  await loadAll();
+                } catch (err) {
+                  setError(err instanceof Error ? formatApiErrorDetail({ detail: err.message }, err.message) : "Failed to create maintenance window");
+                }
+              }}
+              className="glass-pill-active px-3.5 py-1.5 rounded-xl text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+            >
+              Save Window
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="mw-name" className="block text-xs font-medium text-nx-secondary mb-1">Window Name</label>
+            <input id="mw-name" type="text" value={winName} onChange={(e) => setWinName(e.target.value)} placeholder="e.g. Weekend Patching" className="glass-input w-full rounded-xl px-3 py-2 text-xs" autoFocus />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="mw-start" className="block text-xs font-medium text-nx-secondary mb-1">Start Hour (UTC)</label>
+              <input id="mw-start" type="number" min={0} max={23} value={winStart} onChange={(e) => setWinStart(e.target.value)} className="glass-input w-full rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label htmlFor="mw-end" className="block text-xs font-medium text-nx-secondary mb-1">End Hour (UTC)</label>
+              <input id="mw-end" type="number" min={0} max={23} value={winEnd} onChange={(e) => setWinEnd(e.target.value)} className="glass-input w-full rounded-xl px-3 py-2 text-xs" />
+            </div>
+          </div>
+        </div>
+      </GlassModal>
     </div>
   );
 }

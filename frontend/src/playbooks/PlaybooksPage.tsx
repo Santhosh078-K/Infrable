@@ -28,6 +28,7 @@ import {
   updatePlaybook,
   validatePlaybookYaml,
 } from "../services/api";
+import { ConfirmDialog } from "../components/glass";
 import type {
   InventoryGroup,
   InventoryHost,
@@ -81,6 +82,8 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
   const [confirmExec, setConfirmExec] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [execResult, setExecResult] = useState<PlaybookExecutionResult | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PlaybookItem | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
 
   const isAdmin = user.role === "administrator";
   const canExecute = user.role === "administrator" || user.role === "operator";
@@ -183,19 +186,50 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
     }
   };
 
-  const handleDelete = async (pb: PlaybookItem) => {
-    if (!window.confirm(`Delete playbook "${pb.name}" (${pb.relative_path})? This cannot be undone.`)) {
-      return;
-    }
+  const handleDelete = (pb: PlaybookItem) => {
+    setDeleteTarget(pb);
+  };
+
+  const confirmDeletePlaybook = async () => {
+    if (!deleteTarget) return;
     try {
-      await deletePlaybook(pb.id);
+      await deletePlaybook(deleteTarget.id);
+      setDeleteTarget(null);
       setSelected(null);
       setMode("list");
       await loadList();
     } catch (err) {
+      setDeleteTarget(null);
       setError(err instanceof Error ? err.message : "Failed to delete playbook");
     }
   };
+
+  const confirmDialogs = (
+    <>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Playbook?"
+        message={`Delete playbook "${deleteTarget?.name || ""}" (${deleteTarget?.relative_path || ""})? This cannot be undone.`}
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDeletePlaybook}
+      />
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard Unsaved Changes?"
+        message="You have unsaved YAML edits in the playbook editor. Discard them?"
+        confirmLabel="Discard"
+        danger
+        onCancel={() => setDiscardOpen(false)}
+        onConfirm={() => {
+          setDiscardOpen(false);
+          setDirty(false);
+          setMode(selected ? "detail" : "list");
+        }}
+      />
+    </>
+  );
 
   const handleValidate = async (stage: "yaml" | "syntax") => {
     if (!selected) return;
@@ -302,11 +336,15 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => {
-                if (dirty && !window.confirm("Discard unsaved changes?")) return;
+                if (dirty) {
+                  setDiscardOpen(true);
+                  return;
+                }
                 setMode(selected ? "detail" : "list");
               }}
-              className="px-3.5 py-2 rounded-lg bg-nx-chip text-nx-secondary hover:text-nx-text text-sm"
+              className="px-3.5 py-2 rounded-lg bg-nx-chip text-nx-secondary hover:text-nx-text text-sm cursor-pointer"
             >
               Cancel
             </button>
@@ -409,9 +447,11 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
               setDirty(true);
             }}
             spellCheck={false}
-            className="flex-1 p-3 bg-transparent text-teal-100 leading-5 focus:outline-none resize-y"
+            aria-label="Playbook YAML editor"
+            className="flex-1 p-3 bg-nx-code text-nx-code-text leading-5 focus:outline-none resize-y"
           />
         </div>
+        {confirmDialogs}
       </div>
     );
   }
@@ -623,11 +663,11 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
               <div className="text-xs text-nx-muted">
                 Targets: {execResult.target_hosts.join(", ")} | Check Mode: {execResult.check_mode ? "Yes" : "No"}
               </div>
-              <pre className="p-4 rounded-lg bg-nx-subtle border border-nx text-xs text-emerald-200 overflow-x-auto max-h-80">
+              <pre className="p-4 rounded-lg bg-nx-code border border-nx text-xs text-nx-code-text overflow-x-auto max-h-80">
                 {execResult.stdout || "(no stdout)"}
               </pre>
               {execResult.stderr && (
-                <pre className="p-4 rounded-lg bg-nx-subtle border border-red-500/30 text-xs text-red-300 overflow-x-auto max-h-60">
+                <pre className="p-4 rounded-lg bg-nx-code border border-rose-500/30 text-xs text-rose-300 overflow-x-auto max-h-60">
                   {execResult.stderr}
                 </pre>
               )}
@@ -780,9 +820,10 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
           </div>
         </div>
 
-        <pre className="p-4 rounded-xl bg-nx-subtle border border-nx text-xs text-teal-100 font-mono overflow-x-auto max-h-96">
+        <pre className="p-4 rounded-xl bg-nx-code border border-nx text-xs text-nx-code-text font-mono overflow-x-auto max-h-96">
           {selected.content}
         </pre>
+        {confirmDialogs}
       </div>
     );
   }
@@ -915,6 +956,7 @@ export function PlaybooksPage({ user }: PlaybooksPageProps) {
           ))}
         </div>
       )}
+      {confirmDialogs}
     </div>
   );
 }

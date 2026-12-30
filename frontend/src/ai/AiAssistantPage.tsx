@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { Bot, Play, RefreshCw, Sparkles, Wrench } from "lucide-react";
 import { getToken } from "../services/api";
+import type { User } from "../types";
 
 interface AiAssistantPageProps {
   initialPrompt?: string;
+  user?: User;
 }
 
-export function AiAssistantPage({ initialPrompt = "" }: AiAssistantPageProps) {
+export function AiAssistantPage({ initialPrompt = "", user }: AiAssistantPageProps) {
+  const isAdmin = user ? user.role === "administrator" : false;
+  const canOperate = user ? user.role === "administrator" || user.role === "operator" : true;
   const [endpoint, setEndpoint] = useState("http://localhost:11434");
   const [models, setModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -78,7 +82,9 @@ export function AiAssistantPage({ initialPrompt = "" }: AiAssistantPageProps) {
           placeholder="http://localhost:11434"
         />
         <button
-          disabled={savingConfig}
+          type="button"
+          disabled={savingConfig || !isAdmin}
+          title={isAdmin ? undefined : "Requires administrator role"}
           onClick={async () => {
             setErr(null);
             setSavingConfig(true);
@@ -95,7 +101,7 @@ export function AiAssistantPage({ initialPrompt = "" }: AiAssistantPageProps) {
               setSavingConfig(false);
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 disabled:opacity-50 text-white"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 disabled:opacity-50 text-white cursor-pointer"
         >
           <RefreshCw size={13} className={savingConfig ? "animate-spin" : ""} />{" "}
           {savingConfig ? "Connecting..." : "Save & Discover Models"}
@@ -103,7 +109,20 @@ export function AiAssistantPage({ initialPrompt = "" }: AiAssistantPageProps) {
         {models.length > 0 && (
           <select
             value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
+            onChange={async (e) => {
+              const nextModel = e.target.value;
+              setSelectedModel(nextModel);
+              if (isAdmin) {
+                try {
+                  await apiFetch("/api/ai/ollama/config", {
+                    method: "POST",
+                    body: JSON.stringify({ endpoint_url: endpoint, selected_model: nextModel }),
+                  });
+                } catch (errObj: any) {
+                  setErr(errObj.message);
+                }
+              }
+            }}
             aria-label="Select Ollama model"
             className="px-3 py-1.5 rounded-lg bg-nx-subtle border border-nx text-nx-text"
           >
@@ -117,7 +136,7 @@ export function AiAssistantPage({ initialPrompt = "" }: AiAssistantPageProps) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="p-4 rounded-xl bg-nx-surface border border-nx space-y-3 text-xs">
           <h3 className="font-semibold text-nx-text flex items-center gap-1.5">
-            <Sparkles size={14} className="text-purple-400" /> AI Playbook Generator (Review Required)
+            <Sparkles size={14} className="text-purple-600 dark:text-purple-400" /> AI Playbook Generator (Review Required)
           </h3>
           <textarea
             rows={3}
@@ -127,7 +146,9 @@ export function AiAssistantPage({ initialPrompt = "" }: AiAssistantPageProps) {
             className="w-full p-2.5 rounded-lg bg-nx-subtle border border-nx text-nx-text"
           />
           <button
-            disabled={generating || !prompt.trim()}
+            type="button"
+            disabled={generating || !prompt.trim() || !canOperate}
+            title={canOperate ? undefined : "Requires operator or administrator role"}
             onClick={async () => {
               setErr(null);
               setGenerating(true);

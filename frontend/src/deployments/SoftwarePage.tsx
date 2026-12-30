@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  AlertTriangle,
-  CheckCircle2,
   ChevronRight,
-  Clock,
   Download,
   Edit3,
   Eye,
@@ -23,6 +20,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { ConfirmDialog, GlassModal } from "../components/glass";
 import {
   cacheSoftwarePackage,
   cancelSoftwareDeployment,
@@ -80,6 +78,11 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingPkg, setEditingPkg] = useState<SoftwarePackage | null>(null);
   const [detailPkg, setDetailPkg] = useState<SoftwarePackage | null>(null);
+  const [deletePkgTarget, setDeletePkgTarget] = useState<SoftwarePackage | null>(null);
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [sourceName, setSourceName] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [sourceVerifyTls, setSourceVerifyTls] = useState(true);
   const [selectedJob, setSelectedJob] = useState<SoftwareDeployment | null>(null);
 
   // Add/Edit form state
@@ -217,17 +220,22 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
     }
   };
 
-  const handleDeletePackage = async (pkg: SoftwarePackage) => {
-    if (!window.confirm(`Delete package "${pkg.display_name || pkg.name}" v${pkg.version}?`)) {
-      return;
-    }
+  const handleDeletePackage = (pkg: SoftwarePackage) => {
+    setDeletePkgTarget(pkg);
+  };
+
+  const confirmDeletePackage = async () => {
+    if (!deletePkgTarget) return;
+    const pkg = deletePkgTarget;
     try {
       await deleteSoftwarePackage(pkg.id);
       if (detailPkg?.id === pkg.id) {
         setDetailPkg(null);
       }
+      setDeletePkgTarget(null);
       await loadAll();
     } catch (err) {
+      setDeletePkgTarget(null);
       setError(err instanceof Error ? err.message : "Failed to delete package");
     }
   };
@@ -321,7 +329,7 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
       {error && (
         <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)} className="text-rose-700 dark:text-rose-400 hover:text-rose-200">
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss error" className="text-rose-700 dark:text-rose-400 hover:opacity-80 cursor-pointer">
             <X size={14} />
           </button>
         </div>
@@ -558,20 +566,14 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
               <h3 className="text-sm font-semibold text-nx-text">Approved Software Sources (Allowlist)</h3>
               {isAdmin && (
                 <button
-                  onClick={async () => {
-                    const name = window.prompt("Source Name (e.g. Microsoft Official):");
-                    const base_url = window.prompt("Base HTTPS URL (e.g. https://download.microsoft.com):");
-                    if (name && base_url) {
-                      setError(null);
-                      try {
-                        await createSoftwareSource({ name, base_url, operating_system: "mixed", approved: true, verify_tls: true });
-                        await loadAll();
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : "Failed to add software source");
-                      }
-                    }
+                  type="button"
+                  onClick={() => {
+                    setSourceName("");
+                    setSourceUrl("");
+                    setSourceVerifyTls(true);
+                    setSourceModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium cursor-pointer"
                 >
                   <Plus size={13} /> Add Approved Source
                 </button>
@@ -867,7 +869,7 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
                     Excluded Hosts ({wizPreview.excluded_hosts.length})
                   </div>
                   {wizPreview.excluded_hosts.map((h) => (
-                    <div key={h.id} className="text-xs text-rose-200 py-0.5">
+                    <div key={h.id} className="text-xs text-rose-700 dark:text-rose-200 py-0.5">
                       • {h.hostname}: {h.reason}
                     </div>
                   ))}
@@ -1281,6 +1283,7 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
               </label>
               <input
                 type="file"
+                accept=".msi,.exe,.deb"
                 onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
                 className="w-full text-nx-secondary"
               />
@@ -1330,6 +1333,68 @@ export function SoftwarePage({ user }: SoftwarePageProps) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(deletePkgTarget)}
+        title="Delete Software Package?"
+        message={`Delete package "${deletePkgTarget?.display_name || deletePkgTarget?.name || ""}" v${deletePkgTarget?.version || ""}?`}
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setDeletePkgTarget(null)}
+        onConfirm={confirmDeletePackage}
+      />
+
+      <GlassModal
+        open={sourceModalOpen}
+        title="Add Approved Software Source"
+        description="Allowlist a trusted HTTPS download origin for hybrid package caching."
+        onClose={() => setSourceModalOpen(false)}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button type="button" onClick={() => setSourceModalOpen(false)} className="px-3 py-1.5 rounded-xl bg-nx-chip border border-nx text-xs text-nx-secondary cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!sourceName.trim() || !sourceUrl.trim()}
+              onClick={async () => {
+                setError(null);
+                try {
+                  await createSoftwareSource({
+                    name: sourceName.trim(),
+                    base_url: sourceUrl.trim(),
+                    operating_system: "mixed",
+                    approved: true,
+                    verify_tls: sourceVerifyTls,
+                  });
+                  setSourceModalOpen(false);
+                  await loadAll();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Failed to add software source");
+                }
+              }}
+              className="glass-pill-active px-3.5 py-1.5 rounded-xl text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+            >
+              Save Source
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="src-name" className="block text-xs font-medium text-nx-secondary mb-1">Source Name</label>
+            <input id="src-name" type="text" value={sourceName} onChange={(e) => setSourceName(e.target.value)} placeholder="e.g. Microsoft Official" className="glass-input w-full rounded-xl px-3 py-2 text-xs" autoFocus />
+          </div>
+          <div>
+            <label htmlFor="src-url" className="block text-xs font-medium text-nx-secondary mb-1">Base HTTPS URL</label>
+            <input id="src-url" type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://download.microsoft.com" className="glass-input w-full rounded-xl px-3 py-2 text-xs" />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-nx-secondary cursor-pointer">
+            <input type="checkbox" checked={sourceVerifyTls} onChange={(e) => setSourceVerifyTls(e.target.checked)} className="rounded border-nx accent-blue-600" />
+            Verify TLS certificates
+          </label>
+        </div>
+      </GlassModal>
     </div>
   );
 }

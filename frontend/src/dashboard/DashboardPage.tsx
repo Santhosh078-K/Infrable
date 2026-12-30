@@ -33,6 +33,7 @@ import {
 
 interface DashboardPageProps {
   username?: string;
+  userRole?: string;
   onNavigate: (section: NavSection) => void;
   onQuickOnboard?: (os: "windows" | "linux") => void;
   onAskAi?: (prompt: string) => void;
@@ -53,23 +54,22 @@ function formatShortTime(iso?: string | null): string {
 }
 
 function formatHeaderClock(now: Date): string {
-  const dateStr = now.toLocaleDateString("en-IN", {
+  const dateStr = now.toLocaleDateString(undefined, {
     weekday: "short",
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
-  const timeStr = now.toLocaleTimeString("en-IN", {
+  const timeStr = now.toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
-    hour12: true,
-    timeZone: "Asia/Kolkata",
   });
-  return `${dateStr} · ${timeStr.toUpperCase()} IST`;
+  return `${dateStr} · ${timeStr}`;
 }
 
 export function DashboardPage({
   username = "Administrator",
+  userRole = "viewer",
   onNavigate,
   onQuickOnboard,
   onAskAi,
@@ -352,12 +352,23 @@ export function DashboardPage({
           </div>
           <div className="grid grid-cols-2 gap-2.5 flex-1">
             {[
-              {
-                label: "Add Host",
-                icon: PlusSquare,
-                tint: "text-cyan-700 dark:text-cyan-300",
-                onClick: () => (onQuickOnboard ? onQuickOnboard("windows") : onNavigate("onboarding")),
-              },
+              ...(userRole === "administrator"
+                ? [
+                    {
+                      label: "Add Host",
+                      icon: PlusSquare,
+                      tint: "text-cyan-700 dark:text-cyan-300",
+                      onClick: () => (onQuickOnboard ? onQuickOnboard("windows") : onNavigate("onboarding")),
+                    },
+                  ]
+                : [
+                    {
+                      label: "Inventory",
+                      icon: Server,
+                      tint: "text-cyan-700 dark:text-cyan-300",
+                      onClick: () => onNavigate("inventory"),
+                    },
+                  ]),
               {
                 label: "Run Playbook",
                 icon: Play,
@@ -370,12 +381,23 @@ export function DashboardPage({
                 tint: "text-emerald-700 dark:text-emerald-300",
                 onClick: () => onNavigate("deployments"),
               },
-              {
-                label: "Remote Access",
-                icon: Terminal,
-                tint: "text-sky-700 dark:text-sky-300",
-                onClick: () => onNavigate("remote"),
-              },
+              ...(userRole === "administrator"
+                ? [
+                    {
+                      label: "Remote Access",
+                      icon: Terminal,
+                      tint: "text-sky-700 dark:text-sky-300",
+                      onClick: () => onNavigate("remote"),
+                    },
+                  ]
+                : [
+                    {
+                      label: "AI Ops",
+                      icon: Bot,
+                      tint: "text-sky-700 dark:text-sky-300",
+                      onClick: () => onNavigate("ai_center"),
+                    },
+                  ]),
             ].map((act) => {
               const Icon = act.icon;
               return (
@@ -575,8 +597,8 @@ export function DashboardPage({
             <Bot size={18} />
           </div>
           <div>
-            <div className="text-xs font-semibold text-nx-text">Local AI Assistant</div>
-            <div className="text-[10px] text-nx-muted">Ollama · Private LAN</div>
+            <div className="text-xs font-semibold text-nx-text">AI Command Center</div>
+            <div className="text-[10px] text-nx-muted">Local-first · Specialist Agents</div>
           </div>
         </div>
         <div className="flex-1 flex items-center gap-2">
@@ -586,14 +608,15 @@ export function DashboardPage({
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 if (onAskAi) onAskAi(aiPrompt.trim());
-                else onNavigate("ai");
+                else onNavigate("ai_center");
               }
             }}
-            placeholder="Ask AI to generate a playbook or troubleshoot a failed job..."
+            placeholder="Ask AI to diagnose a host, explain a log, or draft a playbook..."
             className="glass-input flex-1 rounded-xl px-3.5 py-2 text-xs"
           />
           <button
-            onClick={() => (onAskAi ? onAskAi(aiPrompt.trim()) : onNavigate("ai"))}
+            type="button"
+            onClick={() => (onAskAi ? onAskAi(aiPrompt.trim()) : onNavigate("ai_center"))}
             className="glass-pill-active px-3.5 py-2 rounded-xl text-xs font-medium text-white inline-flex items-center gap-1.5 hover:brightness-110 shrink-0 cursor-pointer"
           >
             Ask AI <ArrowRight size={13} />

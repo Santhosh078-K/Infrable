@@ -13,8 +13,23 @@ from sqlalchemy.orm import Session
 from app.models.models import InventoryChangeLog, InventoryGroup, InventoryHost
 
 HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,253}$")
+USERNAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
 SSH_KEY_DIR = Path(__file__).resolve().parents[2] / "data" / "ssh_keys"
 SSH_KEY_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    os.chmod(SSH_KEY_DIR, 0o700)
+except OSError:
+    pass
+
+
+def validate_ssh_username(username: str) -> str:
+    cleaned = (username or "").strip()
+    if not USERNAME_RE.match(cleaned):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid SSH username format (must start with a letter or underscore, no spaces or flags)",
+        )
+    return cleaned
 
 
 def validate_host_input(hostname: str, ip_address: str) -> None:
@@ -175,6 +190,11 @@ def verify_ssh_and_install_key(
     key_name: str = "nexusops_ed25519",
 ) -> Tuple[bool, str]:
     """Authenticate via SSH password, append ED25519 public key to authorized_keys, and verify key auth."""
+    safe_username = validate_ssh_username(username)
+    try:
+        ipaddress.ip_address(ip_address.strip())
+    except ValueError:
+        return False, "Invalid IP address format"
     pub_path = ensure_ed25519_keypair(key_name)
     priv_path = SSH_KEY_DIR / key_name
     pub_key = pub_path.read_text(encoding="utf-8").strip()
@@ -197,7 +217,8 @@ def verify_ssh_and_install_key(
                 "ConnectTimeout=8",
                 "-p",
                 str(port),
-                f"{username}@{ip_address}",
+                "--",
+                f"{safe_username}@{ip_address.strip()}",
                 install_cmd,
             ],
             env={**os.environ, "SSHPASS": password},
@@ -222,7 +243,8 @@ def verify_ssh_and_install_key(
                 "ConnectTimeout=8",
                 "-p",
                 str(port),
-                f"{username}@{ip_address}",
+                "--",
+                f"{safe_username}@{ip_address.strip()}",
                 "echo nexusops_ssh_ok",
             ],
             capture_output=True,

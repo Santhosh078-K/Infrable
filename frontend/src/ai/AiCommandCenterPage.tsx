@@ -19,7 +19,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import { getToken } from "../services/api";
+import { downloadAuthenticatedBlob, formatApiErrorDetail, getToken } from "../services/api";
 import type { InventoryHost, User } from "../types";
 import type {
   AIAgentItem,
@@ -30,7 +30,7 @@ import type {
   AIToolCallItem,
   AIToolMeta,
 } from "./aiTypes";
-import { GlassCard, StatusIndicator, useToast } from "../components/glass";
+import { ConfirmDialog, GlassCard, GlassModal, StatusIndicator, useToast } from "../components/glass";
 
 type CommandCenterTab = "workspace" | "providers" | "agents" | "approvals";
 
@@ -55,7 +55,7 @@ async function aiApi<T>(url: string, opts: RequestInit = {}): Promise<T> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Request failed");
+    throw new Error(formatApiErrorDetail(err, res.statusText || "Request failed"));
   }
   if (res.status === 204 || res.status === 205) return undefined as T;
   const text = await res.text();
@@ -142,7 +142,17 @@ export function AiCommandCenterPage({
   const [streamStatus, setStreamStatus] = useState<string>("Idle");
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const sendingRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  // Modal & confirmation states
+  const [renameTarget, setRenameTarget] = useState<AISessionItem | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [deleteSessionTarget, setDeleteSessionTarget] = useState<AISessionItem | null>(null);
+  const [deleteProviderTarget, setDeleteProviderTarget] = useState<AIProviderItem | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [expandedToolIds, setExpandedToolIds] = useState<Record<number, boolean>>({});
+  const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
 
   // Provider form
   const [provForm, setProvForm] = useState({
@@ -195,13 +205,11 @@ export function AiCommandCenterPage({
       if (showArchived) qs.set("include_archived", "true");
       const list = await aiApi<AISessionItem[]>(`/api/ai/command-center/sessions?${qs.toString()}`);
       setSessions(list);
-      if (!activeSessionUuid && list.length > 0) {
-        setActiveSessionUuid(list[0].session_uuid);
-      }
+      setActiveSessionUuid((prev) => prev ?? (list.length > 0 ? list[0].session_uuid : null));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load sessions");
     }
-  }, [searchSessions, showArchived, activeSessionUuid]);
+  }, [searchSessions, showArchived]);
 
   const loadSessionDetail = useCallback(async (uuid: string) => {
     try {
@@ -268,38 +276,39 @@ export function AiCommandCenterPage({
 
   const handleSend = async (overrideText?: string) => {
     const text = (overrideText ?? composer).trim();
-    if (!text || streaming) return;
+    if (!text || streaming || sendingRef.current) return;
 
-    let sessionUuid = activeSessionUuid;
-    if (!sessionUuid) {
-      const created = await aiApi<AISessionItem>("/api/ai/command-center/sessions", {
-        method: "POST",
-        body: JSON.stringify({ title: text.slice(0, 60) }),
-      });
-      sessionUuid = created.session_uuid;
-      setActiveSessionUuid(sessionUuid);
-      setActiveSession(created);
-      setSessions((prev) => [created, ...prev]);
-    }
-
-    if (!overrideText) setComposer("");
+    sendingRef.current = true;
     setError(null);
     setStreaming(true);
     setStreamStatus("Planning...");
     setLivePlan(null);
 
+    let sessionUuid = activeSessionUuid;
     const tempUserId = Date.now();
     const tempAsstId = tempUserId + 1;
-    setMessages((prev) => [
-      ...prev,
-      { id: tempUserId, role: "user", content: text, plan_summary: null, slash_command: null, status: "completed", model_name: null, created_at: new Date().toISOString() },
-      { id: tempAsstId, role: "assistant", content: "", plan_summary: null, slash_command: null, status: "streaming", model_name: activeSession?.model_name ?? null, created_at: new Date().toISOString() },
-    ]);
-
     const controller = new AbortController();
     abortRef.current = controller;
 
     try {
+      if (!sessionUuid) {
+        const created = await aiApi<AISessionItem>("/api/ai/command-center/sessions", {
+          method: "POST",
+          body: JSON.stringify({ title: text.slice(0, 60) }),
+        });
+        sessionUuid = created.session_uuid;
+        setActiveSessionUuid(sessionUuid);
+        setActiveSession(created);
+        setSessions((prev) => [created, ...prev]);
+      }
+
+      if (!overrideText) setComposer("");
+      setMessages((prev) => [
+        ...prev,
+        { id: tempUserId, role: "user", content: text, plan_summary: null, slash_command: null, status: "completed", model_name: null, created_at: new Date().toISOString() },
+        { id: tempAsstId, role: "assistant", content: "", plan_summary: null, slash_command: null, status: "streaming", model_name: activeSession?.model_name ?? null, created_at: new Date().toISOString() },
+      ]);
+
       const token = getToken();
       const res = await fetch(`/api/ai/command-center/sessions/${sessionUuid}/stream`, {
         method: "POST",
@@ -312,7 +321,7 @@ export function AiCommandCenterPage({
       });
       if (!res.ok || !res.body) {
         const errBody = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(errBody.detail || "Streaming request failed");
+        throw new Error(formatApiErrorDetail(errBody, res.statusText || "Streaming request failed"));
       }
 
       const reader = res.body.getReader();
@@ -339,6 +348,34 @@ export function AiCommandCenterPage({
           if (evName === "plan") {
             setLivePlan(payload.plan);
             setStreamStatus("Executing tools...");
+          } else if (evName === "approval_required") {
+            setStreamStatus("Approval required");
+            setToolCalls((prev) => [
+              ...prev,
+              {
+                id: payload.tool_call_id,
+                message_id: null,
+                tool_name: payload.tool_name,
+                risk_level: payload.risk_level || "requires_approval",
+                arguments: payload.arguments || {},
+                result: null,
+                status: "pending_approval",
+                error_message: null,
+                duration_ms: null,
+                approval: {
+                  id: payload.approval_id,
+                  status: "pending",
+                  summary: `Execute tool '${payload.tool_name}'`,
+                  target_hosts: JSON.stringify(payload.arguments?.host_ids || []),
+                  risk_level: payload.risk_level || "requires_approval",
+                  review_note: null,
+                  created_at: new Date().toISOString(),
+                },
+                created_at: new Date().toISOString(),
+              },
+            ]);
+            pushToast(`Approval required for '${payload.tool_name}'`, "info");
+            loadBootstrap();
           } else if (evName === "tool_call") {
             setToolCalls((prev) => [
               ...prev,
@@ -346,8 +383,8 @@ export function AiCommandCenterPage({
                 id: payload.tool_call_id,
                 message_id: null,
                 tool_name: payload.tool_name,
-                risk_level: "read_only",
-                arguments: {},
+                risk_level: payload.risk_level || "read_only",
+                arguments: payload.arguments || {},
                 result: payload.result,
                 status: payload.status,
                 error_message: payload.error,
@@ -377,6 +414,7 @@ export function AiCommandCenterPage({
       }
     } finally {
       abortRef.current = null;
+      sendingRef.current = false;
       setStreaming(false);
       if (sessionUuid) loadSessionDetail(sessionUuid);
       loadSessions();
@@ -385,9 +423,15 @@ export function AiCommandCenterPage({
 
   const handleApproval = async (id: number, decision: "approve" | "reject") => {
     try {
+      const note = (reviewNotes[id] || "").trim() || (decision === "approve" ? "Approved in Command Center" : "Rejected by admin");
       await aiApi(`/api/ai/command-center/approvals/${id}/${decision}`, {
         method: "POST",
-        body: JSON.stringify({ review_note: decision === "approve" ? "Approved in Command Center" : "Rejected by admin" }),
+        body: JSON.stringify({ review_note: note }),
+      });
+      setReviewNotes((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
       });
       pushToast(`Action ${decision === "approve" ? "approved" : "rejected"}`, decision === "approve" ? "success" : "info");
       loadBootstrap();
@@ -498,47 +542,42 @@ export function AiCommandCenterPage({
                       </div>
                       <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
                         <button
+                          type="button"
                           title="Rename"
-                          onClick={async () => {
-                            const next = window.prompt("Rename conversation:", s.title);
-                            if (next && next.trim()) {
-                              await aiApi(`/api/ai/command-center/sessions/${s.session_uuid}`, {
-                                method: "PATCH",
-                                body: JSON.stringify({ title: next.trim() }),
-                              });
-                              loadSessions();
-                            }
+                          aria-label={`Rename ${s.title}`}
+                          onClick={() => {
+                            setRenameTarget(s);
+                            setRenameValue(s.title);
                           }}
-                          className="p-1 rounded hover:bg-nx-chip text-nx-muted hover:text-nx-text"
+                          className="p-1 rounded hover:bg-nx-chip text-nx-muted hover:text-nx-text cursor-pointer"
                         >
                           <Edit3 size={12} />
                         </button>
                         <button
+                          type="button"
                           title={s.is_archived ? "Unarchive" : "Archive"}
+                          aria-label={s.is_archived ? `Unarchive ${s.title}` : `Archive ${s.title}`}
                           onClick={async () => {
-                            await aiApi(`/api/ai/command-center/sessions/${s.session_uuid}`, {
-                              method: "PATCH",
-                              body: JSON.stringify({ is_archived: !s.is_archived }),
-                            });
-                            loadSessions();
+                            try {
+                              await aiApi(`/api/ai/command-center/sessions/${s.session_uuid}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ is_archived: !s.is_archived }),
+                              });
+                              loadSessions();
+                            } catch (e) {
+                              pushToast(e instanceof Error ? e.message : "Failed to update session", "error");
+                            }
                           }}
-                          className="p-1 rounded hover:bg-nx-chip text-nx-muted hover:text-nx-text"
+                          className="p-1 rounded hover:bg-nx-chip text-nx-muted hover:text-nx-text cursor-pointer"
                         >
                           <Archive size={12} />
                         </button>
                         <button
+                          type="button"
                           title="Delete"
-                          onClick={async () => {
-                            await aiApi(`/api/ai/command-center/sessions/${s.session_uuid}`, { method: "DELETE" });
-                            if (activeSessionUuid === s.session_uuid) {
-                              setActiveSessionUuid(null);
-                              setActiveSession(null);
-                              setMessages([]);
-                              setToolCalls([]);
-                            }
-                            loadSessions();
-                          }}
-                          className="p-1 rounded hover:bg-rose-500/20 text-nx-muted hover:text-rose-600 dark:hover:text-rose-400"
+                          aria-label={`Delete ${s.title}`}
+                          onClick={() => setDeleteSessionTarget(s)}
+                          className="p-1 rounded hover:bg-rose-500/20 text-nx-muted hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
                         >
                           <Trash2 size={12} />
                         </button>
@@ -562,14 +601,43 @@ export function AiCommandCenterPage({
                 </div>
               </div>
               {activeSession && (
-                <a
-                  href={`/api/ai/command-center/sessions/${activeSession.session_uuid}/export?fmt=markdown`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-nx-chip border border-nx text-[11px] text-nx-secondary hover:text-nx-text"
-                >
-                  <Download size={12} /> Export
-                </a>
+                <div className="inline-flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await downloadAuthenticatedBlob(
+                          `/api/ai/command-center/sessions/${activeSession.session_uuid}/export?fmt=markdown`,
+                          `${activeSession.title.replace(/[^a-zA-Z0-9_-]+/g, "_") || "session"}.md`
+                        );
+                        pushToast("Markdown exported", "success");
+                      } catch (e) {
+                        pushToast(e instanceof Error ? e.message : "Export failed", "error");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-nx-chip border border-nx text-[11px] text-nx-secondary hover:text-nx-text cursor-pointer"
+                  >
+                    <Download size={12} /> Export MD
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await downloadAuthenticatedBlob(
+                          `/api/ai/command-center/sessions/${activeSession.session_uuid}/export?fmt=json`,
+                          `${activeSession.title.replace(/[^a-zA-Z0-9_-]+/g, "_") || "session"}.json`
+                        );
+                        pushToast("JSON exported", "success");
+                      } catch (e) {
+                        pushToast(e instanceof Error ? e.message : "Export failed", "error");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-nx-chip border border-nx text-[11px] text-nx-secondary hover:text-nx-text cursor-pointer"
+                    aria-label="Export session as JSON"
+                  >
+                    JSON
+                  </button>
+                </div>
               )}
             </div>
 
@@ -626,10 +694,19 @@ export function AiCommandCenterPage({
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
                     <Wrench size={12} /> Tool Execution Timeline
                   </div>
-                  {toolCalls.slice(-8).map((tc) => (
-                    <div key={tc.id} className="p-2.5 rounded-xl bg-nx-subtle border border-nx text-[11px] space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-nx-text">{tc.tool_name}</span>
+                  {toolCalls.slice(-12).map((tc) => {
+                    const isOpen = Boolean(expandedToolIds[tc.id]);
+                    return (
+                    <div key={tc.id} className="p-2.5 rounded-xl bg-nx-subtle border border-nx text-[11px] space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedToolIds((prev) => ({ ...prev, [tc.id]: !prev[tc.id] }))}
+                        className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                      >
+                        <span className="font-mono font-semibold text-nx-text">
+                          {tc.tool_name}
+                          <span className="ml-2 font-sans font-normal text-[10px] text-nx-subtle-text">{tc.risk_level}</span>
+                        </span>
                         <div className="flex items-center gap-2">
                           {tc.duration_ms !== null && <span className="text-[10px] text-nx-subtle-text">{tc.duration_ms}ms</span>}
                           <StatusIndicator
@@ -642,10 +719,38 @@ export function AiCommandCenterPage({
                             label={tc.status}
                           />
                         </div>
-                      </div>
-                      {tc.error_message && <div className="text-rose-700 dark:text-rose-300">{tc.error_message}</div>}
+                      </button>
+                      {tc.error_message && <div className="text-rose-700 dark:text-rose-300 font-mono text-[10px]">{tc.error_message}</div>}
+                      {isOpen && (
+                        <div className="pt-1.5 border-t border-nx space-y-1 text-[10px] font-mono text-nx-secondary overflow-x-auto">
+                          <div>Args: {JSON.stringify(tc.arguments)}</div>
+                          {tc.result !== null && tc.result !== undefined && (
+                            <pre className="whitespace-pre-wrap break-all bg-nx-code text-nx-code-text rounded-lg p-2 max-h-40 overflow-auto">
+                              {JSON.stringify(tc.result, null, 2)}
+                            </pre>
+                          )}
+                        </div>
+                      )}
+                      {isAdmin && tc.status === "pending_approval" && tc.approval?.status === "pending" && tc.approval.id != null && (
+                        <div className="pt-1.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleApproval(tc.approval!.id!, "approve")}
+                            className="nx-badge-success px-2 py-1 rounded-lg border text-[10px] font-medium cursor-pointer"
+                          >
+                            Approve &amp; Run
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApproval(tc.approval!.id!, "reject")}
+                            className="nx-badge-error px-2 py-1 rounded-lg border text-[10px] font-medium cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
 
@@ -843,24 +948,28 @@ export function AiCommandCenterPage({
                     </button>
                     {!p.is_default && (
                       <button
+                        type="button"
                         onClick={async () => {
-                          await aiApi(`/api/ai/command-center/providers/${p.id}`, {
-                            method: "PATCH",
-                            body: JSON.stringify({ is_default: true }),
-                          });
-                          loadBootstrap();
+                          try {
+                            await aiApi(`/api/ai/command-center/providers/${p.id}`, {
+                              method: "PATCH",
+                              body: JSON.stringify({ is_default: true }),
+                            });
+                            pushToast(`Set '${p.name}' as default provider`, "success");
+                            loadBootstrap();
+                          } catch (e) {
+                            pushToast(e instanceof Error ? e.message : "Failed to set default provider", "error");
+                          }
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-nx-chip border border-nx text-xs text-nx-secondary hover:text-nx-text"
+                        className="px-3 py-1.5 rounded-lg bg-nx-chip border border-nx text-xs text-nx-secondary hover:text-nx-text cursor-pointer"
                       >
                         Set Default
                       </button>
                     )}
                     <button
-                      onClick={async () => {
-                        await aiApi(`/api/ai/command-center/providers/${p.id}`, { method: "DELETE" });
-                        loadBootstrap();
-                      }}
-                      className="ml-auto px-2.5 py-1.5 rounded-lg nx-badge-error border text-xs"
+                      type="button"
+                      onClick={() => setDeleteProviderTarget(p)}
+                      className="ml-auto px-2.5 py-1.5 rounded-lg nx-badge-error border text-xs cursor-pointer"
                     >
                       Delete
                     </button>
@@ -1023,16 +1132,26 @@ export function AiCommandCenterPage({
                   </div>
                 </div>
                 {isAdmin && a.status === "pending" && (
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                    <input
+                      type="text"
+                      value={reviewNotes[a.id] || ""}
+                      onChange={(e) => setReviewNotes((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                      placeholder="Review note (optional)"
+                      aria-label={`Review note for approval ${a.id}`}
+                      className="glass-input rounded-lg px-2.5 py-1 text-[11px] w-44"
+                    />
                     <button
+                      type="button"
                       onClick={() => handleApproval(a.id, "approve")}
-                      className="nx-badge-success px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                      className="nx-badge-success px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <CheckCircle2 size={13} /> Approve &amp; Run
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleApproval(a.id, "reject")}
-                      className="nx-badge-error px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                      className="nx-badge-error px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <XCircle size={13} /> Reject
                     </button>
@@ -1043,6 +1162,126 @@ export function AiCommandCenterPage({
           )}
         </div>
       )}
+
+      {/* Rename Session Modal */}
+      <GlassModal
+        open={Boolean(renameTarget)}
+        title="Rename Conversation"
+        description="Update the display title for this AI Command Center session."
+        onClose={() => {
+          setRenameTarget(null);
+          setRenameValue("");
+        }}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setRenameTarget(null);
+                setRenameValue("");
+              }}
+              className="px-3 py-1.5 rounded-xl bg-nx-chip border border-nx text-xs text-nx-secondary cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!renameValue.trim() || confirmBusy}
+              onClick={async () => {
+                if (!renameTarget || !renameValue.trim()) return;
+                setConfirmBusy(true);
+                try {
+                  const updated = await aiApi<AISessionItem>(`/api/ai/command-center/sessions/${renameTarget.session_uuid}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ title: renameValue.trim() }),
+                  });
+                  if (activeSession?.session_uuid === updated.session_uuid) {
+                    setActiveSession(updated);
+                  }
+                  setRenameTarget(null);
+                  setRenameValue("");
+                  pushToast("Conversation renamed", "success");
+                  loadSessions();
+                } catch (e) {
+                  pushToast(e instanceof Error ? e.message : "Rename failed", "error");
+                } finally {
+                  setConfirmBusy(false);
+                }
+              }}
+              className="glass-pill-active px-3.5 py-1.5 rounded-xl text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+            >
+              Save
+            </button>
+          </>
+        }
+      >
+        <label htmlFor="ai-rename-input" className="block text-xs font-medium text-nx-secondary mb-1.5">
+          Conversation Title
+        </label>
+        <input
+          id="ai-rename-input"
+          type="text"
+          value={renameValue}
+          onChange={(e) => setRenameValue(e.target.value)}
+          className="glass-input w-full rounded-xl px-3 py-2 text-xs"
+          autoFocus
+        />
+      </GlassModal>
+
+      {/* Confirm Delete Session */}
+      <ConfirmDialog
+        open={Boolean(deleteSessionTarget)}
+        title="Delete Conversation?"
+        message={`Permanently delete "${deleteSessionTarget?.title || ""}" and its message history?`}
+        confirmLabel={confirmBusy ? "Deleting..." : "Delete"}
+        danger
+        onCancel={() => setDeleteSessionTarget(null)}
+        onConfirm={async () => {
+          if (!deleteSessionTarget || confirmBusy) return;
+          setConfirmBusy(true);
+          try {
+            await aiApi(`/api/ai/command-center/sessions/${deleteSessionTarget.session_uuid}`, { method: "DELETE" });
+            if (activeSessionUuid === deleteSessionTarget.session_uuid) {
+              setActiveSessionUuid(null);
+              setActiveSession(null);
+              setMessages([]);
+              setToolCalls([]);
+            }
+            setDeleteSessionTarget(null);
+            pushToast("Conversation deleted", "success");
+            loadSessions();
+          } catch (e) {
+            pushToast(e instanceof Error ? e.message : "Delete failed", "error");
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+
+      {/* Confirm Delete Provider */}
+      <ConfirmDialog
+        open={Boolean(deleteProviderTarget)}
+        title="Delete AI Provider?"
+        message={`Remove provider "${deleteProviderTarget?.name || ""}" and its cached model entries?`}
+        confirmLabel={confirmBusy ? "Deleting..." : "Delete"}
+        danger
+        onCancel={() => setDeleteProviderTarget(null)}
+        onConfirm={async () => {
+          if (!deleteProviderTarget || confirmBusy) return;
+          setConfirmBusy(true);
+          try {
+            await aiApi(`/api/ai/command-center/providers/${deleteProviderTarget.id}`, { method: "DELETE" });
+            setDeleteProviderTarget(null);
+            pushToast("Provider deleted", "success");
+            loadBootstrap();
+          } catch (e) {
+            pushToast(e instanceof Error ? e.message : "Delete failed", "error");
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

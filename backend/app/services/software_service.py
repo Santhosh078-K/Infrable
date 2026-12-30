@@ -8,6 +8,9 @@ from fastapi import HTTPException, UploadFile, status
 
 from app.models.models import InventoryHost, SoftwarePackage
 
+from app.core.redaction import redact_secrets  # noqa: E402, F401
+from app.core.url_safety import validate_outbound_url  # noqa: E402
+
 # Store uploaded packages outside any public frontend directory
 SOFTWARE_STORAGE_ROOT = Path(__file__).resolve().parents[2] / "data" / "software_repo"
 SOFTWARE_STORAGE_ROOT.mkdir(parents=True, exist_ok=True)
@@ -19,19 +22,29 @@ ALLOWED_EXTENSIONS = {
 MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB
 CHUNK_SIZE = 1024 * 1024  # 1 MB streaming chunks
 
-SECRET_PATTERNS = [
-    re.compile(r"(password|passwd|secret|token|api_key)\s*[:=]\s*\S+", re.IGNORECASE),
-    re.compile(r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
-]
 
-
-def redact_secrets(text: str) -> str:
-    if not text:
-        return text
-    redacted = text
-    for pattern in SECRET_PATTERNS:
-        redacted = pattern.sub(r"[REDACTED]", redacted)
-    return redacted
+def _validate_package_magic_bytes(file_path: Path, ext: str) -> None:
+    """Reject obviously mismatched binary uploads (basic magic-byte validation)."""
+    try:
+        with open(file_path, "rb") as f:
+            header = f.read(8)
+    except OSError:
+        return
+    if ext == ".exe" and not header.startswith(b"MZ"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Windows EXE file signature (missing MZ header).",
+        )
+    if ext == ".msi" and not header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Windows MSI file signature (missing OLE header).",
+        )
+    if ext == ".deb" and not header.startswith(b"!<arch>\n"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Linux DEB file signature (missing ar header).",
+        )
 
 
 def sanitize_filename(filename: str) -> str:
@@ -118,6 +131,11 @@ async def stream_save_package(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded package file is empty",
         )
+    try:
+        _validate_package_magic_bytes(dest_path, ext)
+    except HTTPException:
+        dest_path.unlink(missing_ok=True)
+        raise
 
     rel_path = str(dest_path.relative_to(SOFTWARE_STORAGE_ROOT.resolve()))
     return rel_path, total_bytes, sha256.hexdigest()
@@ -152,8 +170,8 @@ def check_host_compatibility(
 def extract_domain(url: str) -> str:
     from urllib.parse import urlparse
 
-    parsed = urlparse(url.strip())
-    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme not in {"https", "http"} or not parsed.hostname:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid source URL: must be http:// or https:// with a valid domain",
@@ -166,11 +184,25 @@ async def download_and_cache_package(
     source_url: str,
     verify_tls: bool = True,
     expected_sha256: str | None = None,
+    allowed_domain: str | None = None,
 ) -> Tuple[str, int, str]:
-    """Stream-download a package from an approved external/internal URL into the local cache."""
+    """Stream-download a package from an approved URL with SSRF & redirect validation."""
+    from urllib.parse import urljoin
+
     import httpx
 
+    try:
+        current_url = validate_outbound_url(source_url, allow_private=False, resolve_dns=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
     safe_name = sanitize_filename(Path(source_url.split("?")[0]).name or f"{package.name}.{package.package_type}")
+    ext = Path(safe_name).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS.get(package.operating_system, set()):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid downloaded package extension '{ext}' for {package.operating_system}",
+        )
     pkg_dir = validate_storage_path(SOFTWARE_STORAGE_ROOT / str(package.id))
     pkg_dir.mkdir(parents=True, exist_ok=True)
     dest_path = validate_storage_path(pkg_dir / safe_name)
@@ -179,19 +211,42 @@ async def download_and_cache_package(
     total_bytes = 0
 
     try:
-        async with httpx.AsyncClient(verify=verify_tls, follow_redirects=True, timeout=120.0) as client:
-            async with client.stream("GET", source_url) as resp:
-                resp.raise_for_status()
-                with open(dest_path, "wb") as out_file:
-                    async for chunk in resp.aiter_bytes(CHUNK_SIZE):
-                        total_bytes += len(chunk)
-                        if total_bytes > MAX_PACKAGE_BYTES:
-                            raise HTTPException(
-                                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                                detail="Downloaded package exceeds 2 GB limit",
-                            )
-                        sha256.update(chunk)
-                        out_file.write(chunk)
+        async with httpx.AsyncClient(verify=verify_tls, follow_redirects=False, timeout=120.0) as client:
+            for _ in range(5):
+                async with client.stream("GET", current_url) as resp:
+                    if resp.status_code in {301, 302, 303, 307, 308}:
+                        loc = resp.headers.get("location")
+                        if not loc:
+                            raise HTTPException(status_code=502, detail="Redirect missing Location header")
+                        next_url = urljoin(current_url, loc)
+                        try:
+                            validate_outbound_url(next_url, allow_private=False, resolve_dns=True)
+                        except ValueError as exc:
+                            raise HTTPException(status_code=400, detail=f"Blocked redirect target: {exc}")
+                        if allowed_domain:
+                            next_dom = extract_domain(next_url)
+                            dom = allowed_domain.lower().rstrip(".")
+                            if next_dom != dom and not next_dom.endswith(f".{dom}"):
+                                raise HTTPException(
+                                    status_code=400,
+                                    detail=f"Blocked redirect to unapproved domain '{next_dom}'",
+                                )
+                        current_url = next_url
+                        continue
+                    resp.raise_for_status()
+                    with open(dest_path, "wb") as out_file:
+                        async for chunk in resp.aiter_bytes(CHUNK_SIZE):
+                            total_bytes += len(chunk)
+                            if total_bytes > MAX_PACKAGE_BYTES:
+                                raise HTTPException(
+                                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                                    detail="Downloaded package exceeds 2 GB limit",
+                                )
+                            sha256.update(chunk)
+                            out_file.write(chunk)
+                    break
+            else:
+                raise HTTPException(status_code=502, detail="Too many redirects downloading package")
     except HTTPException:
         dest_path.unlink(missing_ok=True)
         raise
@@ -209,6 +264,11 @@ async def download_and_cache_package(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="SHA-256 checksum mismatch on downloaded package",
         )
+    try:
+        _validate_package_magic_bytes(dest_path, ext)
+    except HTTPException:
+        dest_path.unlink(missing_ok=True)
+        raise
 
     rel_path = str(dest_path.relative_to(SOFTWARE_STORAGE_ROOT.resolve()))
     return rel_path, total_bytes, digest

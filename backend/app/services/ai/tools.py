@@ -422,12 +422,16 @@ def _tool_diagnose_remote_access(db: Session, user: User, args: Dict[str, Any]) 
 
 
 def _tool_run_approved_playbook(db: Session, user: User, args: Dict[str, Any]) -> Dict[str, Any]:
+    from app.services.playbook_service import resolve_playbook_path, verify_playbook_ready_for_execution
+
     pb_id = int(args["playbook_id"])
     host_ids = [int(x) for x in (args.get("host_ids") or [])]
     check_mode = bool(args.get("check_mode", True))
     pb = db.query(Playbook).filter(Playbook.id == pb_id).first()
     if not pb or not pb.approved:
         raise ValueError("Playbook does not exist or is not approved")
+    resolved = resolve_playbook_path(pb.file_path, must_exist=True)
+    verify_playbook_ready_for_execution(pb, resolved)
     hosts = db.query(InventoryHost).filter(InventoryHost.id.in_(host_ids), InventoryHost.is_active.is_(True)).all()
     if not hosts:
         raise ValueError("No active inventory hosts found for execution")
@@ -457,13 +461,31 @@ _TOOL_HANDLERS: Dict[str, Callable[[Session, User, Dict[str, Any]], Dict[str, An
 }
 
 
+def _run_tool_in_isolated_session(
+    handler: Callable[[Session, User, Dict[str, Any]], Dict[str, Any]],
+    user_id: int,
+    arguments: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Run a tool handler with its own thread-local SQLAlchemy Session."""
+    from app.core.database import SessionLocal
+
+    worker_db = SessionLocal()
+    try:
+        worker_user = worker_db.get(User, user_id)
+        if not worker_user or not worker_user.is_active:
+            raise PermissionError("User account is inactive or missing.")
+        return handler(worker_db, worker_user, arguments)
+    finally:
+        worker_db.close()
+
+
 async def execute_tool_with_timeout(
     db: Session,
     user: User,
     tool_name: str,
     arguments: Dict[str, Any],
 ) -> Tuple[str, Optional[Dict[str, Any]], Optional[str], int]:
-    """Execute an allowlisted tool with timeout and audit logging.
+    """Execute an allowlisted tool with timeout, isolated DB session, and audit logging.
 
     Returns (status, result_dict, error_message, duration_ms).
     """
@@ -472,16 +494,17 @@ async def execute_tool_with_timeout(
     if not spec or not handler:
         return "failed", None, f"Tool '{tool_name}' is not allowlisted.", 0
 
+    user_id = user.id
     start = time.monotonic()
     try:
         result = await asyncio.wait_for(
-            asyncio.to_thread(handler, db, user, arguments),
+            asyncio.to_thread(_run_tool_in_isolated_session, handler, user_id, arguments),
             timeout=float(spec.timeout_seconds),
         )
         duration_ms = int((time.monotonic() - start) * 1000)
         db.add(
             AuditLog(
-                user_id=user.id,
+                user_id=user_id,
                 action="AI_TOOL_EXECUTED",
                 target=tool_name,
                 details=redact_secrets(f"status=completed duration_ms={duration_ms} args={json.dumps(arguments)[:300]}"),
@@ -491,7 +514,7 @@ async def execute_tool_with_timeout(
         return "completed", result, None, duration_ms
     except asyncio.TimeoutError:
         duration_ms = int((time.monotonic() - start) * 1000)
-        db.add(AuditLog(user_id=user.id, action="AI_TOOL_TIMEOUT", target=tool_name, details=f"timeout={spec.timeout_seconds}s"))
+        db.add(AuditLog(user_id=user_id, action="AI_TOOL_TIMEOUT", target=tool_name, details=f"timeout={spec.timeout_seconds}s"))
         db.commit()
         return "timeout", None, f"Tool '{tool_name}' timed out after {spec.timeout_seconds}s.", duration_ms
     except PermissionError as exc:
@@ -500,6 +523,6 @@ async def execute_tool_with_timeout(
     except Exception as exc:
         duration_ms = int((time.monotonic() - start) * 1000)
         safe_err = redact_secrets(str(exc))[:500]
-        db.add(AuditLog(user_id=user.id, action="AI_TOOL_FAILED", target=tool_name, details=safe_err))
+        db.add(AuditLog(user_id=user_id, action="AI_TOOL_FAILED", target=tool_name, details=safe_err))
         db.commit()
         return "failed", None, safe_err, duration_ms

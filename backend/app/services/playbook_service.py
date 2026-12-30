@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 import threading
@@ -14,27 +15,32 @@ import yaml
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.redaction import redact_secrets  # noqa: F401
 from app.models.models import AuditLog, InventoryHost, Job, JobResult, Playbook, User
 from app.services.connectivity import _build_structured_inventory
 
 ALLOWED_EXTENSIONS = {".yml", ".yaml"}
-SECRET_PATTERNS = [
-    re.compile(r"(password|passwd|secret|token|api_key)\s*[:=]\s*\S+", re.IGNORECASE),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL),
-]
 
 
 def compute_content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def redact_secrets(text: str) -> str:
-    if not text:
-        return ""
-    redacted = text
-    for pat in SECRET_PATTERNS:
-        redacted = pat.sub("[REDACTED]", redacted)
-    return redacted
+def verify_playbook_ready_for_execution(playbook: Playbook, resolved_pb: Path) -> None:
+    """Enforce approval, validation status, and content-hash drift checks on every execution path."""
+    if not playbook.approved:
+        raise PermissionError("Playbook is not approved for execution.")
+    if playbook.validation_status != "valid":
+        raise PermissionError(
+            f"Playbook validation status is '{playbook.validation_status}'; must be 'valid' before execution."
+        )
+    if playbook.validated_content_hash:
+        current_content = resolved_pb.read_text(encoding="utf-8")
+        current_hash = compute_content_hash(current_content)
+        if current_hash != playbook.validated_content_hash:
+            raise PermissionError(
+                "Playbook content has changed since validation; re-validate and re-approve before execution."
+            )
 
 
 def get_playbook_root() -> Path:
@@ -314,6 +320,7 @@ def execute_playbook(
 ) -> Tuple[Job, str, str]:
     """Execute an approved playbook against validated inventory hosts using ansible-runner."""
     resolved_pb = resolve_playbook_path(playbook.file_path, must_exist=True)
+    verify_playbook_ready_for_execution(playbook, resolved_pb)
     settings = get_settings()
 
     # Build combined structured inventory
@@ -336,7 +343,7 @@ def execute_playbook(
     if not known_hosts.exists():
         known_hosts.touch(mode=0o600)
 
-    ssh_args = f"-o UserKnownHostsFile={known_hosts}"
+    ssh_args = f"-o UserKnownHostsFile={shlex.quote(str(known_hosts))}"
     if settings.ANSIBLE_HOST_KEY_CHECKING:
         ssh_args += " -o StrictHostKeyChecking=yes"
 
@@ -393,7 +400,7 @@ def execute_playbook(
             extravars=clean_extra_vars if clean_extra_vars else None,
             cmdline=" ".join(cmdline_parts),
             quiet=True,
-            timeout=120,
+            timeout=settings.PLAYBOOK_TIMEOUT_SECONDS,
             envvars=envvars,
             cancel_callback=cancel_event.is_set if cancel_event else None,
         )

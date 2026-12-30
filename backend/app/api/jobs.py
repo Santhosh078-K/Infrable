@@ -79,7 +79,7 @@ def get_jobs_summary(
     current_user: User = Depends(require_viewer),
 ):
     q = db.query(Job)
-    if current_user.role == "operator":
+    if current_user.role != "administrator":
         q = q.filter(Job.started_by == current_user.id)
     jobs = q.all()
     durations = [j.execution_duration for j in jobs if j.execution_duration is not None]
@@ -119,7 +119,7 @@ def list_jobs(
     current_user: User = Depends(require_viewer),
 ):
     q = db.query(Job)
-    if current_user.role == "operator":
+    if current_user.role != "administrator":
         q = q.filter(Job.started_by == current_user.id)
     elif user_id is not None:
         q = q.filter(Job.started_by == user_id)
@@ -164,7 +164,7 @@ def get_job_detail(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    if current_user.role == "operator" and job.started_by != current_user.id:
+    if current_user.role != "administrator" and job.started_by != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view this job")
     results = db.query(JobResult).filter(JobResult.job_id == job.id).all()
     return {
@@ -282,6 +282,13 @@ def retry_job(
                 status_code=403,
                 detail="Original playbook is no longer approved for execution.",
             )
+        from app.services.playbook_service import resolve_playbook_path, verify_playbook_ready_for_execution
+
+        try:
+            resolved_pb = resolve_playbook_path(pb.file_path, must_exist=True)
+            verify_playbook_ready_for_execution(pb, resolved_pb)
+        except (PermissionError, FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
         extra_vars_dict = _parse_extra_vars_json(orig.extra_vars)
         hosts = resolve_target_hosts(db, target_hosts_str=target_hosts_str)
         if not hosts:

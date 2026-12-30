@@ -126,7 +126,7 @@ export function DashboardPreview({ compact = false }: DashboardPreviewProps) {
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   All Systems Operational
                 </span>
-                <span className="h-6 w-6 rounded-full bg-blue-600/30 border border-blue-400/30 text-[10px] font-semibold text-sky-200 flex items-center justify-center">
+                <span className="h-6 w-6 rounded-full bg-blue-600/30 border border-blue-400/30 text-[10px] font-semibold text-sky-800 dark:text-sky-200 flex items-center justify-center">
                   SK
                 </span>
               </div>

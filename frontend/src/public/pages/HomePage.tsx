@@ -20,7 +20,7 @@ export function HomePage({ isAuthenticated, onNavigate }: HomePageProps) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
           {/* Left Column */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/25 text-xs font-medium text-sky-200">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/25 text-xs font-medium text-sky-700 dark:text-sky-200">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               Open Source • Self-Hosted • Modern
             </div>

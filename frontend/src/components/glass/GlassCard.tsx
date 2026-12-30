@@ -91,6 +91,7 @@ export function GlassMetricCard({
   const Comp = onClick ? "button" : "div";
   return (
     <Comp
+      {...(onClick ? { type: "button" as const } : {})}
       onClick={onClick}
       className={cn(
         "glass-panel glass-card-interactive rounded-2xl p-4 flex items-center gap-4 text-left w-full",

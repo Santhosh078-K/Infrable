@@ -2,6 +2,12 @@ import type { DashboardStats, User } from "../types";
 
 const TOKEN_KEY = "nexusops_token";
 
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
 }
@@ -21,6 +27,27 @@ export function clearToken(): void {
   sessionStorage.removeItem(TOKEN_KEY);
 }
 
+export function formatApiErrorDetail(payload: unknown, fallback = "Request failed"): string {
+  if (!payload || typeof payload !== "object") return fallback;
+  const detail = (payload as { detail?: unknown }).detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const obj = item as { loc?: unknown[]; msg?: string };
+          const loc = Array.isArray(obj.loc) ? obj.loc.filter((p) => p !== "body").join(".") : "";
+          return obj.msg ? (loc ? `${loc}: ${obj.msg}` : obj.msg) : JSON.stringify(item);
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    if (msgs.length) return msgs.join("; ");
+  }
+  return fallback;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
@@ -29,14 +56,23 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  if (!(options.body instanceof FormData) && !(options.body instanceof URLSearchParams)) {
-    headers["Content-Type"] = headers["Content-Type"] || "application/json";
+  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
+  if (
+    !hasContentType &&
+    !(options.body instanceof FormData) &&
+    !(options.body instanceof URLSearchParams)
+  ) {
+    headers["Content-Type"] = "application/json";
   }
 
   const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
+    if (res.status === 401 && path !== "/api/auth/login" && onUnauthorized) {
+      clearToken();
+      onUnauthorized();
+    }
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Request failed");
+    throw new Error(formatApiErrorDetail(err, res.statusText || "Request failed"));
   }
   if (res.status === 204 || res.status === 205 || res.headers.get("content-length") === "0") {
     return undefined as T;
@@ -46,6 +82,30 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     return undefined as T;
   }
   return JSON.parse(text) as T;
+}
+
+export async function downloadAuthenticatedBlob(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(path, { headers });
+  if (!res.ok) {
+    if (res.status === 401 && onUnauthorized) {
+      clearToken();
+      onUnauthorized();
+    }
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(formatApiErrorDetail(err, res.statusText || "Download failed"));
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function login(
@@ -60,6 +120,21 @@ export async function login(
   });
   setToken(data.access_token, rememberMe);
   return data.access_token;
+}
+
+export async function logout(): Promise<void> {
+  try {
+    if (getToken()) {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+    }
+  } catch {
+    // Best-effort server revocation; always clear local token below
+  } finally {
+    clearToken();
+  }
 }
 
 export async function fetchMe(): Promise<User> {

@@ -150,7 +150,10 @@ def update_package(
     if not pkg:
         raise HTTPException(status_code=404, detail="Software package not found")
 
-    for field, val in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    if "silent_args" in updates and updates["silent_args"] != pkg.silent_args and "args_approved" not in updates:
+        updates["args_approved"] = False
+    for field, val in updates.items():
         setattr(pkg, field, val)
 
     _audit(db, admin.id, "SOFTWARE_PACKAGE_UPDATED", f"{pkg.name}:{pkg.version}", "Updated package metadata")
@@ -169,14 +172,18 @@ def delete_package(
     if not pkg:
         raise HTTPException(status_code=404, detail="Software package not found")
 
+    file_path = None
     if pkg.repository_path:
-        file_path = validate_storage_path(SOFTWARE_STORAGE_ROOT / pkg.repository_path)
-        if file_path.exists():
-            file_path.unlink(missing_ok=True)
+        try:
+            file_path = validate_storage_path(SOFTWARE_STORAGE_ROOT / pkg.repository_path)
+        except HTTPException:
+            file_path = None
 
     _audit(db, admin.id, "SOFTWARE_PACKAGE_DELETED", f"{pkg.name}:{pkg.version}", f"Deleted package id={pkg.id}")
     db.delete(pkg)
     db.commit()
+    if file_path and file_path.exists():
+        file_path.unlink(missing_ok=True)
 
 
 @router.post("/packages/{package_id}/upload", response_model=SoftwarePackageOut)
@@ -338,7 +345,7 @@ def list_deployments(
     current_user: User = Depends(require_viewer),
 ):
     q = db.query(SoftwareDeployment)
-    if current_user.role == "operator":
+    if current_user.role != "administrator":
         q = q.filter(SoftwareDeployment.started_by == current_user.id)
     return q.order_by(SoftwareDeployment.id.desc()).limit(100).all()
 
@@ -352,7 +359,7 @@ def get_deployment(
     dep = db.query(SoftwareDeployment).filter(SoftwareDeployment.id == deployment_id).first()
     if not dep:
         raise HTTPException(status_code=404, detail="Deployment not found")
-    if current_user.role == "operator" and dep.started_by != current_user.id:
+    if current_user.role != "administrator" and dep.started_by != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to view this deployment")
     return dep
 
@@ -542,6 +549,7 @@ async def cache_package_from_source(
         pkg.source_url,
         verify_tls=approved_src.verify_tls,
         expected_sha256=pkg.sha256_checksum,
+        allowed_domain=approved_src.domain,
     )
     pkg.repository_path = rel_path
     pkg.file_size = size_bytes

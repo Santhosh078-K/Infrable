@@ -1366,6 +1366,7 @@ async def sftp_download(
 
     # Open SSH/SFTP and validate file size before returning headers so errors return real HTTP codes
     conn: Optional[asyncssh.SSHClientConnection] = None
+    sftp: Optional[asyncssh.SFTPClient] = None
     try:
         conn = await asyncssh.connect(
             host_ip,
@@ -1537,6 +1538,7 @@ async def _open_tunnel_listener(
     tunnel_profile_id: Optional[int] = None,
 ) -> tuple[str, int]:
     conn: Optional[asyncssh.SSHClientConnection] = None
+    sftp: Optional[asyncssh.SFTPClient] = None
     try:
         conn = await asyncssh.connect(
             host.ip_address,

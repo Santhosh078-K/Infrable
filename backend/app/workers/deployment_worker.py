@@ -106,21 +106,13 @@ def request_deployment_cancel(deployment_id: int) -> None:
 
 
 def _build_ephemeral_inventory(hosts: List[InventoryHost]) -> dict:
-    host_vars = {}
+    from app.services.connectivity import _build_structured_inventory
+
+    inv_hosts: dict = {}
     for h in hosts:
-        if h.connection_type == "winrm":
-            host_vars[h.hostname] = {
-                "ansible_host": h.ip_address,
-                "ansible_connection": "winrm",
-                "ansible_winrm_transport": "ntlm",
-                "ansible_winrm_server_cert_validation": "ignore",
-            }
-        else:
-            host_vars[h.hostname] = {
-                "ansible_host": h.ip_address,
-                "ansible_connection": "ssh",
-            }
-    return {"all": {"hosts": host_vars}}
+        single = _build_structured_inventory(h)
+        inv_hosts.update(single["target"]["hosts"])
+    return {"all": {"hosts": inv_hosts}}
 
 
 def _evaluate_host_deployment_outcome(
@@ -284,18 +276,44 @@ def run_deployment_job(deployment_id: int, target_hostnames: Optional[List[str]]
             "install_mode": deployment.install_mode,
         }
 
+        import os
+        import shlex
+        import shutil
+
         artifacts_dir = Path(settings.ANSIBLE_ARTIFACTS_DIR) / f"deployment_{deployment_id}"
         artifacts_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(artifacts_dir, 0o700)
+        except OSError:
+            pass
 
-        with LeaseHeartbeat(SoftwareDeployment, deployment_id, worker_id, interval_seconds=30.0):
-            runner = ansible_runner.run(
-                private_data_dir=str(artifacts_dir),
-                playbook=str(playbook_file),
-                inventory=_build_ephemeral_inventory(hosts),
-                extravars=extravars,
-                quiet=True,
-                cancel_callback=lambda: cancel_event.is_set(),
-            )
+        known_hosts = Path(settings.ANSIBLE_KNOWN_HOSTS_FILE).expanduser().resolve()
+        known_hosts.parent.mkdir(parents=True, exist_ok=True)
+        if not known_hosts.exists():
+            known_hosts.touch(mode=0o600)
+        ssh_args = f"-o UserKnownHostsFile={shlex.quote(str(known_hosts))}"
+        if settings.ANSIBLE_HOST_KEY_CHECKING:
+            ssh_args += " -o StrictHostKeyChecking=yes"
+        envvars = {
+            "ANSIBLE_HOST_KEY_CHECKING": "True" if settings.ANSIBLE_HOST_KEY_CHECKING else "False",
+            "ANSIBLE_SSH_ARGS": ssh_args,
+            "ANSIBLE_TIMEOUT": "15",
+        }
+
+        try:
+            with LeaseHeartbeat(SoftwareDeployment, deployment_id, worker_id, interval_seconds=30.0):
+                runner = ansible_runner.run(
+                    private_data_dir=str(artifacts_dir),
+                    playbook=str(playbook_file),
+                    inventory=_build_ephemeral_inventory(hosts),
+                    extravars=extravars,
+                    envvars=envvars,
+                    timeout=settings.DEPLOYMENT_TIMEOUT_SECONDS,
+                    quiet=True,
+                    cancel_callback=lambda: cancel_event.is_set(),
+                )
+        finally:
+            shutil.rmtree(artifacts_dir, ignore_errors=True)
 
         db.expire_all()
         deployment = db.query(SoftwareDeployment).filter(SoftwareDeployment.id == deployment_id).first()
@@ -314,7 +332,7 @@ def run_deployment_job(deployment_id: int, target_hostnames: Optional[List[str]]
             db.commit()
             return
 
-        stdout_text = redact_secrets(runner.stdout.read() if runner.stdout else "")
+        stdout_text = redact_secrets(runner.stdout.read() if runner.stdout else "")[:100_000]
         per_host = parse_runner_host_results(runner, sorted(active_names))
 
         for r in deployment.results:

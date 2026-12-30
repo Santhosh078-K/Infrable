@@ -95,8 +95,8 @@ def test_package_crud_upload_and_validation(client: TestClient):
     )
     assert bad_upload.status_code == 400
 
-    # Valid MSI upload with SHA-256 verification
-    content = b"MSI-BINARY-TEST-CONTENT"
+    # Valid MSI upload with OLE header and SHA-256 verification
+    content = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1MSI-BINARY-TEST-CONTENT"
     expected_sha = hashlib.sha256(content).hexdigest()
     good_upload = client.post(
         f"/api/software/packages/{pkg_id}/upload",

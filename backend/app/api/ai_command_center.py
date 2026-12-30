@@ -10,8 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
 from app.core.deps import require_admin, require_operator, require_viewer
+from app.core.redaction import redact_secrets
+from app.core.url_safety import is_local_url, validate_outbound_url
 from app.models.models import (
     AIAgent,
     AIApproval,
@@ -36,8 +39,6 @@ from app.services.ai.orchestrator import (
 )
 from app.services.ai.providers import (
     SUPPORTED_PROVIDER_TYPES,
-    discover_provider_models,
-    is_local_url,
     stream_provider_chat,
     test_provider_connection,
 )
@@ -225,6 +226,16 @@ def create_provider(
         raise HTTPException(status_code=400, detail=f"Unsupported provider_type. Allowed: {sorted(SUPPORTED_PROVIDER_TYPES)}")
     if db.query(AIProvider).filter(AIProvider.name == payload.name.strip()).first():
         raise HTTPException(status_code=409, detail="Provider name already exists")
+    try:
+        clean_url = validate_outbound_url(payload.base_url, allow_private=True, resolve_dns=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    is_local = is_local_url(clean_url) if payload.provider_type in {"ollama", "openai_compatible"} else False
+    if not is_local and not get_settings().ALLOW_EXTERNAL_AI_PROVIDERS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="External cloud AI providers are disabled by policy (set ALLOW_EXTERNAL_AI_PROVIDERS=true to enable).",
+        )
 
     enc_key = None
     if payload.api_key and payload.api_key.strip():
@@ -239,9 +250,9 @@ def create_provider(
     prov = AIProvider(
         name=payload.name.strip(),
         provider_type=payload.provider_type,
-        base_url=payload.base_url.strip().rstrip("/"),
+        base_url=clean_url.rstrip("/"),
         encrypted_api_key=enc_key,
-        is_local=is_local_url(payload.base_url) if payload.provider_type in {"ollama", "openai_compatible"} else False,
+        is_local=is_local,
         is_enabled=payload.is_enabled,
         is_default=payload.is_default,
         timeout_seconds=payload.timeout_seconds,
@@ -268,11 +279,23 @@ def update_provider(
     if not prov:
         raise HTTPException(status_code=404, detail="AI provider not found")
     if payload.name is not None:
-        prov.name = payload.name.strip()
+        new_name = payload.name.strip()
+        if db.query(AIProvider).filter(AIProvider.name == new_name, AIProvider.id != prov.id).first():
+            raise HTTPException(status_code=409, detail="Provider name already exists")
+        prov.name = new_name
     if payload.base_url is not None:
-        prov.base_url = payload.base_url.strip().rstrip("/")
-        if prov.provider_type in {"ollama", "openai_compatible"}:
-            prov.is_local = is_local_url(prov.base_url)
+        try:
+            clean_url = validate_outbound_url(payload.base_url, allow_private=True, resolve_dns=False)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        new_local = is_local_url(clean_url) if prov.provider_type in {"ollama", "openai_compatible"} else False
+        if not new_local and not get_settings().ALLOW_EXTERNAL_AI_PROVIDERS:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="External cloud AI providers are disabled by policy (set ALLOW_EXTERNAL_AI_PROVIDERS=true to enable).",
+            )
+        prov.base_url = clean_url.rstrip("/")
+        prov.is_local = new_local
     if payload.clear_api_key:
         prov.encrypted_api_key = None
     elif payload.api_key and payload.api_key.strip():
@@ -531,6 +554,12 @@ def create_session(
     if agent_id is None:
         default_agent = db.query(AIAgent).filter(AIAgent.slug == "sysadmin").first()
         agent_id = default_agent.id if default_agent else None
+    elif not db.query(AIAgent).filter(AIAgent.id == agent_id).first():
+        raise HTTPException(status_code=404, detail="AI agent not found")
+    if payload.provider_id is not None and not db.query(AIProvider).filter(AIProvider.id == payload.provider_id).first():
+        raise HTTPException(status_code=404, detail="AI provider not found")
+    if payload.host_id is not None and not db.query(InventoryHost).filter(InventoryHost.id == payload.host_id).first():
+        raise HTTPException(status_code=404, detail="Inventory host not found")
     sess = AISession(
         session_uuid=str(uuid.uuid4()),
         title=(payload.title or "New conversation").strip(),
@@ -759,7 +788,7 @@ async def stream_session_chat(
                     message_id=assistant_msg.id,
                     tool_name=tool_name,
                     risk_level=risk,
-                    arguments_json=json.dumps(tool_args),
+                    arguments_json=redact_secrets(json.dumps(tool_args)),
                     status="pending_approval" if req_approval else "running",
                 )
                 stream_db.add(tc)
@@ -783,7 +812,7 @@ async def stream_session_chat(
 
                 t_status, t_res, t_err, t_ms = await execute_tool_with_timeout(stream_db, u_obj, tool_name, tool_args)
                 tc.status = t_status
-                tc.result_json = json.dumps(t_res) if t_res is not None else None
+                tc.result_json = redact_secrets(json.dumps(t_res)) if t_res is not None else None
                 tc.error_message = t_err
                 tc.duration_ms = t_ms
                 tc.completed_at = datetime.now(timezone.utc)
@@ -830,6 +859,13 @@ async def stream_session_chat(
             yield _sse("done", {"message_id": assistant_msg.id, "status": assistant_msg.status, "duration_ms": dur_ms})
         except Exception as exc:
             stream_db.rollback()
+            try:
+                failed_msg = stream_db.get(AIMessage, assistant_msg.id)
+                if failed_msg and failed_msg.status == "streaming":
+                    failed_msg.status = "failed"
+                    stream_db.commit()
+            except Exception:
+                stream_db.rollback()
             safe_err = redact_secrets(f"{type(exc).__name__}: {str(exc)}")[:400]
             yield _sse("error", {"detail": safe_err})
         finally:
@@ -878,7 +914,7 @@ async def request_or_execute_tool(
 
     status_str, result, err, dur_ms = await execute_tool_with_timeout(db, user, payload.tool_name, payload.arguments)
     tc.status = status_str
-    tc.result_json = json.dumps(result) if result is not None else None
+    tc.result_json = redact_secrets(json.dumps(result)) if result is not None else None
     tc.error_message = err
     tc.duration_ms = dur_ms
     tc.completed_at = datetime.now(timezone.utc)
@@ -956,7 +992,7 @@ async def approve_ai_action(
     args = json.loads(tc.arguments_json or "{}")
     status_str, result, err, dur_ms = await execute_tool_with_timeout(db, admin, tc.tool_name, args)
     tc.status = status_str
-    tc.result_json = json.dumps(result) if result is not None else None
+    tc.result_json = redact_secrets(json.dumps(result)) if result is not None else None
     tc.error_message = err
     tc.duration_ms = dur_ms
     tc.completed_at = datetime.now(timezone.utc)

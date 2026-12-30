@@ -242,27 +242,57 @@ async def sync_problems(db: Session = Depends(get_db), user: User = Depends(requ
         cfg.server_url,
         token,
         "problem.get",
-        {"output": ["eventid", "name", "severity", "acknowledged"], "recent": True},
+        {"output": ["eventid", "objectid", "name", "severity", "acknowledged"], "recent": False},
         cfg.verify_tls,
         cfg.timeout_seconds,
     )
+    trigger_ids = list({str(zp.get("objectid")) for zp in (z_probs or []) if zp.get("objectid")})
+    trigger_host_map: dict[str, tuple[Optional[str], str]] = {}
+    if trigger_ids:
+        try:
+            triggers = await zabbix_rpc_call(
+                cfg.server_url,
+                token,
+                "trigger.get",
+                {"triggerids": trigger_ids, "output": ["triggerid"], "selectHosts": ["hostid", "host", "name"]},
+                cfg.verify_tls,
+                cfg.timeout_seconds,
+            )
+            for tr in triggers or []:
+                hosts_list = tr.get("hosts") or []
+                if hosts_list:
+                    h0 = hosts_list[0]
+                    trigger_host_map[str(tr["triggerid"])] = (
+                        str(h0.get("hostid") or "") or None,
+                        str(h0.get("name") or h0.get("host") or "unknown"),
+                    )
+        except Exception:
+            pass
+
     sev_map = {"5": "disaster", "4": "high", "3": "average", "2": "warning", "1": "info", "0": "info"}
     synced = 0
+    active_event_ids: set[str] = set()
     for zp in z_probs or []:
         ev_id = str(zp["eventid"])
+        active_event_ids.add(ev_id)
         existing = db.query(ZabbixProblem).filter(ZabbixProblem.event_id == ev_id).first()
         sev = sev_map.get(str(zp.get("severity", "2")), "warning")
         ack = str(zp.get("acknowledged", "0")) == "1"
+        t_hostid, t_hostname = trigger_host_map.get(str(zp.get("objectid") or ""), (str(zp.get("hostid", "")) or None, zp.get("hostname", "unknown")))
         if existing:
             existing.problem_name = zp["name"]
             existing.severity = sev
             existing.acknowledged = ack
+            existing.status = "problem"
+            if t_hostname and t_hostname != "unknown":
+                existing.hostname = t_hostname
+                existing.zabbix_host_id = t_hostid
         else:
             db.add(
                 ZabbixProblem(
                     event_id=ev_id,
-                    zabbix_host_id=str(zp.get("hostid", "")) or None,
-                    hostname=zp.get("hostname", "unknown"),
+                    zabbix_host_id=t_hostid,
+                    hostname=t_hostname,
                     problem_name=zp["name"],
                     severity=sev,
                     status="problem",
@@ -270,6 +300,11 @@ async def sync_problems(db: Session = Depends(get_db), user: User = Depends(requ
                 )
             )
         synced += 1
+    # Transition problems that are no longer active in Zabbix to resolved
+    stale_q = db.query(ZabbixProblem).filter(ZabbixProblem.status == "problem")
+    if active_event_ids:
+        stale_q = stale_q.filter(ZabbixProblem.event_id.notin_(active_event_ids))
+    stale_q.update({"status": "resolved"}, synchronize_session=False)
     _audit(db, user.id, "ZABBIX_PROBLEMS_SYNCED", "zabbix", f"synced={synced}")
     db.commit()
     return {"synced": synced}
@@ -352,6 +387,13 @@ def remediate_problem(
     pb = db.query(Playbook).filter(Playbook.id == payload.playbook_id, Playbook.approved.is_(True)).first()
     if not pb:
         raise HTTPException(status_code=404, detail="Approved playbook not found")
+    from app.services.playbook_service import resolve_playbook_path, verify_playbook_ready_for_execution
+
+    try:
+        resolved_pb = resolve_playbook_path(pb.file_path, must_exist=True)
+        verify_playbook_ready_for_execution(pb, resolved_pb)
+    except (PermissionError, FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
 
     hosts = resolve_target_hosts(db, target_hosts_str=prob.hostname)
     if not hosts:
@@ -371,7 +413,14 @@ def remediate_problem(
     )
     db.add(job)
     db.flush()
-    prob.remediation_job_id = job.id
+    claimed = (
+        db.query(ZabbixProblem)
+        .filter(ZabbixProblem.id == problem_id, ZabbixProblem.remediation_job_id.is_(None))
+        .update({"remediation_job_id": job.id}, synchronize_session=False)
+    )
+    if claimed == 0:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Remediation job already executed for this problem")
     _audit(db, user.id, "ZABBIX_REMEDIATION_EXECUTED", prob.event_id, f"playbook={pb.name}, job_id={job.id}")
     db.commit()
     db.refresh(job)

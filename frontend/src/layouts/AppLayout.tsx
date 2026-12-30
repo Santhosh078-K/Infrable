@@ -76,12 +76,12 @@ const PRIMARY_NAV: NavItem[] = [
   { id: "onboarding", label: "Host Onboarding", group: "Infrastructure", icon: UserPlus, adminOnly: true, description: "Guided SSH & WinRM enrollment" },
   { id: "playbooks", label: "Automation", group: "Automation", icon: FileCode2, description: "Playbook library & execution" },
   { id: "studio", label: "Template Studio", group: "Automation", icon: FileCode2, description: "Create & version YAML playbooks" },
+  { id: "recommendations", label: "Suggested", group: "Automation", icon: FileCode2, description: "Recommended starter playbooks" },
   { id: "jobs", label: "Jobs & Queue", group: "Automation", icon: Workflow, description: "Live & historical playbook runs" },
-  { id: "ai", label: "Local AI", group: "Automation", icon: Bot, description: "Legacy Ollama generator" },
   { id: "ai_center", label: "AI Command Center", group: "AI Operations", icon: Bot, description: "Multi-agent ops workspace" },
+  { id: "ai", label: "Local AI (Legacy)", group: "AI Operations", icon: Bot, description: "Direct Ollama generator" },
   { id: "deployments", label: "Deployments", group: "Software", icon: Package, description: "MSI, EXE & DEB rollout manager" },
   { id: "remote", label: "Remote Access", group: "Remote", icon: Terminal, adminOnly: true, description: "SSH, SFTP, Tunnels, VNC & RDP" },
-  { id: "rdp", label: "Windows RDP", group: "Remote", icon: Monitor, adminOnly: true, description: "Guacamole HTML5 Windows desktop" },
   { id: "monitoring", label: "Monitoring", group: "Operations", icon: Activity, description: "Zabbix health & active alerts" },
   { id: "reports", label: "Reports", group: "Insights", icon: BarChart3, description: "CSV & PDF execution exports" },
   { id: "schedules", label: "Schedules", group: "Automation", icon: CalendarClock, description: "Recurring jobs & calendar" },
@@ -142,17 +142,36 @@ export function AppLayout({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/health")
-      .then((r) => {
-        if (active) setApiHealthy(r.ok);
-      })
-      .catch(() => {
-        if (active) setApiHealthy(false);
-      });
+    const poll = () => {
+      fetch("/api/health/ready")
+        .then((r) => {
+          if (active) setApiHealthy(r.ok);
+        })
+        .catch(() => {
+          if (active) setApiHealthy(false);
+        });
+    };
+    poll();
+    const id = window.setInterval(poll, 30000);
     return () => {
       active = false;
+      window.clearInterval(id);
     };
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onDocClick = () => setProfileMenuOpen(false);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileMenuOpen(false);
+    };
+    window.addEventListener("click", onDocClick);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("click", onDocClick);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [profileMenuOpen]);
 
   // Global Ctrl+K / Cmd+K shortcut — never hijack inside inputs, editors, or xterm terminals.
   useEffect(() => {
@@ -392,8 +411,8 @@ export function AppLayout({
 
             {profileMenuOpen && (
               <div
+                onClick={(e) => e.stopPropagation()}
                 className="glass-panel-strong absolute bottom-full left-0 mb-2 w-52 rounded-xl p-1.5 space-y-0.5 z-50 nexus-page-enter"
-                onMouseLeave={() => setProfileMenuOpen(false)}
               >
                 <button
                   onClick={() => {
@@ -546,7 +565,7 @@ export function AppLayout({
         </header>
 
         {/* Sub-navigation context strip for grouped sections */}
-        {["playbooks", "studio", "recommendations", "jobs", "ai", "inventory", "onboarding", "remote", "rdp", "terminal"].includes(activeSection) && (
+        {["playbooks", "studio", "recommendations", "jobs", "ai", "inventory", "onboarding"].includes(activeSection) && (
           <div className="px-3 sm:px-4 lg:px-6 pb-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
             {["inventory", "onboarding"].includes(activeSection) && (
               <>
@@ -562,13 +581,7 @@ export function AppLayout({
                 <SubTab active={activeSection === "studio"} label="Template Studio" onClick={() => onSelectSection("studio")} />
                 <SubTab active={activeSection === "recommendations"} label="Suggested" onClick={() => onSelectSection("recommendations")} />
                 <SubTab active={activeSection === "jobs"} label="Jobs & Logs" onClick={() => onSelectSection("jobs")} />
-                <SubTab active={activeSection === "ai"} label="AI Assistant" onClick={() => onSelectSection("ai")} />
-              </>
-            )}
-            {["remote", "rdp", "terminal"].includes(activeSection) && user.role === "administrator" && (
-              <>
-                <SubTab active={activeSection === "remote" || activeSection === "terminal"} label="SSH / SFTP / Tunnels / VNC" onClick={() => onSelectSection("remote")} />
-                <SubTab active={activeSection === "rdp"} label="Windows RDP" onClick={() => onSelectSection("rdp")} />
+                <SubTab active={activeSection === "ai"} label="Local AI (Legacy)" onClick={() => onSelectSection("ai")} />
               </>
             )}
           </div>

@@ -35,7 +35,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8001`}
         <pre className="p-4 rounded-xl bg-nx-code border border-nx text-xs font-mono text-nx-code-text overflow-x-auto leading-relaxed">
 {`cd nexusops/frontend
 npm install
-npm run dev      # Development server on http://127.0.0.1:5173
+npm run dev      # Starts FastAPI (:8001) + Vite (:5173) together
+npm run typecheck # TypeScript strict check
 npm run build    # TypeScript check + production build in dist/`}
         </pre>
       </section>

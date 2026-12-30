@@ -57,11 +57,13 @@ cd nexusops/frontend
 # Install dependencies
 npm install
 
-# Start the Vite dev server
+# Start the Vite dev server AND FastAPI backend (:8001) together
 npm run dev
 ```
 
-The web UI will be available at `http://localhost:5173`.
+The web UI will be available at `http://localhost:5173`, proxying `/api` and `/ws` to `http://localhost:8001` (API docs at `http://localhost:8001/docs`, readiness probe at `http://localhost:8001/api/health/ready`).
+
+> **Note:** If you only want to run the backend standalone, use `uvicorn app.main:app --reload --host 0.0.0.0 --port 8001` from `backend/`. Do not use port `8000` when Portainer is running on the same host.
 
 ---
 
@@ -86,8 +88,25 @@ cd nexusops/backend
 
 ```bash
 cd nexusops/frontend
-npx tsc --noEmit && npm run build
+npm run typecheck
+npm run build
 ```
+
+---
+
+## Security & AI Policy Notes
+
+- **Sessions & Logout:** Login issues HS256 JWTs bound to DB-backed `UserSession` (`jti`). `POST /api/auth/logout`, password resets, role changes, and account deactivation revoke active sessions immediately.
+- **Secret Redaction & Encryption:** Credentials use `MultiFernet` (`CREDENTIAL_ENCRYPTION_KEY`); `backend/app/core/redaction.py` redacts passwords, quoted values, `Bearer`/`Basic` headers, `x-api-key`, URL userinfo, and PEM private keys.
+- **Playbook Drift & SSRF:** All playbook execution paths enforce `approved=True`, `validation_status="valid"`, and SHA-256 content-hash verification. Software cache downloads disable blind redirects and validate every hop against the allowlist and SSRF IP rules.
+- **AI Command Center:** Defaults to local Ollama (`ALLOW_EXTERNAL_AI_PROVIDERS=false`). Tools execute via an allowlist with isolated DB sessions, timeouts, audit logs, and mandatory approval for modifying actions.
+- **Backups & Keys:** `backend/data/ssh_keys` and `backend/data/backups` enforce `0700` directory / `0600` file permissions with path-containment and constant-time checksum verification.
+
+## Troubleshooting
+
+- **`[Errno 98] Address already in use` on port 8000:** `portainer` or another service occupies port `8000`; NexusOps expects port **`8001`** (`vite.config.ts` proxies to `127.0.0.1:8001`, and `frontend/package.json` `npm run dev` starts Uvicorn on `8001`).
+- **VNC returns `409 Conflict` mentioning an inactive host:** The VNC profile's linked SSH tunnel profile points to a deactivated inventory host. Repoint it to an active host's SSH profile or reactivate the host.
+- **External AI provider rejected (`403`):** External cloud providers are disabled by policy. Set `ALLOW_EXTERNAL_AI_PROVIDERS=true` in `backend/.env` only if your organization approves sending redacted context to external APIs.
 
 ---
 

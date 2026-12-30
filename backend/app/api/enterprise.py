@@ -95,11 +95,39 @@ def update_user(user_id: int, payload: UserUpdate, db: Session = Depends(get_db)
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    if "email" in updates and updates["email"] is not None:
+        email = updates["email"].strip()
+        dup = db.query(User).filter(User.email == email, User.id != user.id).first()
+        if dup:
+            raise HTTPException(status_code=409, detail="Email address is already in use")
+        updates["email"] = email
+    new_role = updates.get("role", user.role)
+    new_active = updates.get("is_active", user.is_active)
+    if user.role == "administrator" and user.is_active and (new_role != "administrator" or not new_active):
+        other_admins = (
+            db.query(User)
+            .filter(User.role == "administrator", User.is_active.is_(True), User.id != user.id)
+            .count()
+        )
+        if other_admins == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot demote or deactivate the last active administrator.",
+            )
+    security_changed = (
+        ("role" in updates and updates["role"] != user.role)
+        or ("is_active" in updates and updates["is_active"] is False)
+    )
+    for k, v in updates.items():
         setattr(user, k, v)
+    if security_changed:
+        db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).update(
+            {"is_revoked": True}, synchronize_session=False
+        )
     _audit(db, admin.id, "USER_UPDATED", user.username, f"role={user.role}, active={user.is_active}")
     db.commit()
-    return {"id": user.id, "username": user.username, "role": user.role, "is_active": user.is_active}
+    return {"id": user.id, "username": user.username, "email": user.email, "role": user.role, "is_active": user.is_active}
 
 
 @router.post("/api/users/{user_id}/reset-password")
@@ -108,7 +136,10 @@ def reset_user_password(user_id: int, payload: PasswordReset, db: Session = Depe
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     user.password_hash = get_password_hash(payload.new_password)
-    _audit(db, admin.id, "USER_PASSWORD_RESET", user.username, "Password reset by administrator")
+    db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).update(
+        {"is_revoked": True}, synchronize_session=False
+    )
+    _audit(db, admin.id, "USER_PASSWORD_RESET", user.username, "Password reset by administrator; active sessions revoked")
     db.commit()
     return {"status": "password_reset"}
 
@@ -200,6 +231,11 @@ def decide_approval(req_id: int, payload: ApprovalDecision, db: Session = Depend
     req = db.query(ApprovalRequest).filter(ApprovalRequest.id == req_id).first()
     if not req:
         raise HTTPException(status_code=404, detail="Approval request not found")
+    if req.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Approval request has already been decided ('{req.status}')",
+        )
     if req.requested_by == admin.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

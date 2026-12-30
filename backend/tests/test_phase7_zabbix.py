@@ -141,7 +141,11 @@ def test_zabbix_connection_sync_problems_and_remediation(client: TestClient):
     finally:
         db.close()
 
-    with patch("app.api.zabbix.dispatch_existing_playbook_job") as mock_enq:
+    with (
+        patch("app.api.zabbix.dispatch_existing_playbook_job") as mock_enq,
+        patch("app.services.playbook_service.resolve_playbook_path"),
+        patch("app.services.playbook_service.verify_playbook_ready_for_execution"),
+    ):
         rem = client.post(
             f"/api/zabbix/problems/{prob_id}/remediate",
             headers=headers,

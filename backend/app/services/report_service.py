@@ -10,8 +10,16 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
+from app.core.redaction import redact_secrets
 from app.models.models import Job, JobResult, Playbook, User
-from app.services.software_service import redact_secrets
+
+
+def _csv_safe(value: object) -> str:
+    """Neutralize CSV formula injection for spreadsheet applications."""
+    s = "" if value is None else str(value)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
 
 
 def query_execution_jobs(
@@ -25,7 +33,7 @@ def query_execution_jobs(
     initiated_by: Optional[int] = None,
 ):
     q = db.query(Job)
-    if current_user.role == "operator":
+    if current_user.role != "administrator":
         q = q.filter(Job.started_by == current_user.id)
     elif initiated_by is not None:
         q = q.filter(Job.started_by == initiated_by)
@@ -88,9 +96,22 @@ def stream_executions_csv(
         initiated_by=initiated_by,
     )
 
+    pb_cache: dict[int, Playbook | None] = {}
+    user_cache: dict[int, User | None] = {}
+
     for job in q.yield_per(100):
-        pb = db.query(Playbook).filter(Playbook.id == job.playbook_id).first() if job.playbook_id else None
-        initiator = db.query(User).filter(User.id == job.started_by).first() if job.started_by else None
+        if job.playbook_id is not None:
+            if job.playbook_id not in pb_cache:
+                pb_cache[job.playbook_id] = db.query(Playbook).filter(Playbook.id == job.playbook_id).first()
+            pb = pb_cache[job.playbook_id]
+        else:
+            pb = None
+        if job.started_by is not None:
+            if job.started_by not in user_cache:
+                user_cache[job.started_by] = db.query(User).filter(User.id == job.started_by).first()
+            initiator = user_cache[job.started_by]
+        else:
+            initiator = None
         pb_name = pb.name if pb else job.job_name
         pb_path = pb.file_path if pb else ""
         username = initiator.username if initiator else "system"
@@ -104,15 +125,15 @@ def stream_executions_csv(
             writer.writerow(
                 [
                     job.id,
-                    pb_name,
-                    pb_path,
-                    job.status,
-                    username,
+                    _csv_safe(pb_name),
+                    _csv_safe(pb_path),
+                    _csv_safe(job.status),
+                    _csv_safe(username),
                     job.started_at.isoformat() if job.started_at else "",
                     job.completed_at.isoformat() if job.completed_at else "",
                     f"{job.execution_duration:.2f}" if job.execution_duration is not None else "",
-                    job.target_hosts or "",
-                    job.status,
+                    _csv_safe(job.target_hosts or ""),
+                    _csv_safe(job.status),
                     "",
                 ]
             )
@@ -121,16 +142,16 @@ def stream_executions_csv(
                 writer.writerow(
                     [
                         job.id,
-                        pb_name,
-                        pb_path,
-                        job.status,
-                        username,
+                        _csv_safe(pb_name),
+                        _csv_safe(pb_path),
+                        _csv_safe(job.status),
+                        _csv_safe(username),
                         job.started_at.isoformat() if job.started_at else "",
                         job.completed_at.isoformat() if job.completed_at else "",
                         f"{job.execution_duration:.2f}" if job.execution_duration is not None else "",
-                        r.hostname,
-                        r.status,
-                        redact_secrets(r.error_message or ""),
+                        _csv_safe(r.hostname),
+                        _csv_safe(r.status),
+                        _csv_safe(redact_secrets(r.error_message or "")),
                     ]
                 )
 
@@ -185,7 +206,7 @@ def generate_execution_pdf(db: Session, job: Job) -> bytes:
 
     summary_data = [
         ["Playbook", pb.name if pb else job.job_name, "Status", job.status.upper()],
-        ["Initiated By", initiator.username if initiator else "system", "Duration", f"{job.execution_duration:.2f}s" if job.execution_duration else "—"],
+        ["Initiated By", initiator.username if initiator else "system", "Duration", f"{job.execution_duration:.2f}s" if job.execution_duration is not None else "—"],
         ["Started At", job.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") if job.started_at else "—", "Completed At", job.completed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if job.completed_at else "—"],
         ["Total Hosts", str(total_hosts), "Success Rate", success_pct],
         ["Successful", str(ok_hosts), "Failed / Unreachable", f"{failed_hosts} / {unreachable_hosts}"],

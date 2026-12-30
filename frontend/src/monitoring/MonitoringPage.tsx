@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  CheckCircle2,
-  Play,
+  PlugZap,
   RefreshCw,
   Server,
   Settings,
-  XCircle,
+  Unplug,
 } from "lucide-react";
-import { getToken } from "../services/api";
+import { formatApiErrorDetail, getToken } from "../services/api";
+import { ConfirmDialog, GlassModal, useToast } from "../components/glass";
 import type { User } from "../types";
 
 interface MonitoringPageProps {
@@ -17,12 +17,21 @@ interface MonitoringPageProps {
 }
 
 export function MonitoringPage({ user }: MonitoringPageProps) {
+  const { pushToast } = useToast();
   const [config, setConfig] = useState<any>(null);
   const [dash, setDash] = useState<any>(null);
   const [hosts, setHosts] = useState<any[]>([]);
   const [problems, setProblems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Config modal state
+  const [configOpen, setConfigOpen] = useState(false);
+  const [serverUrl, setServerUrl] = useState("");
+  const [apiToken, setApiToken] = useState("");
+  const [verifyTls, setVerifyTls] = useState(true);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
 
   const isAdmin = user.role === "administrator";
   const canOperate = isAdmin || user.role === "operator";
@@ -38,7 +47,7 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || "Request failed");
+      throw new Error(formatApiErrorDetail(err, res.statusText || "Request failed"));
     }
     if (res.status === 204) return null;
     return res.json();
@@ -69,6 +78,20 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
     loadAll();
   }, [loadAll]);
 
+  const runAction = async (key: string, fn: () => Promise<void>) => {
+    setBusyAction(key);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Operation failed";
+      setError(msg);
+      pushToast(msg, "error");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -80,46 +103,92 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
             <h1 className="text-lg font-bold text-nx-text">Zabbix Infrastructure Monitoring</h1>
             <p className="text-xs text-nx-muted">
               {config?.is_connected
-                ? `Connected to ${config.server_url} (API v${config.api_version})`
-                : "Zabbix not connected — configure server URL and API token."}
+                ? `Connected to ${config.server_url} (API v${config.api_version || "unknown"})`
+                : config?.configured
+                  ? `Configured (${config.server_url}) — click Test Connection to verify.`
+                  : "Zabbix not connected — configure server URL and API token."}
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             onClick={loadAll}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-nx-chip text-nx-secondary text-xs border border-nx"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-nx-chip text-nx-secondary text-xs border border-nx cursor-pointer"
           >
             <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
           </button>
-          {isAdmin && (
-            <button
-              onClick={async () => {
-                const server_url = window.prompt("Zabbix Server URL (e.g. https://zabbix.company.lan):");
-                const api_token = window.prompt("Zabbix API Token:");
-                if (server_url && api_token) {
-                  try {
-                    setError(null);
-                    await apiFetch("/api/zabbix/config", {
-                      method: "POST",
-                      body: JSON.stringify({ server_url, api_token, verify_tls: true }),
-                    });
+          {canOperate && config?.configured && (
+            <>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  runAction("test", async () => {
+                    const r = await apiFetch("/api/zabbix/test", { method: "POST" });
+                    pushToast(
+                      r?.connected
+                        ? `Zabbix connected (v${r.api_version || "?"})`
+                        : r?.error || "Zabbix test failed",
+                      r?.connected ? "success" : "error"
+                    );
                     await loadAll();
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : "Failed to save Zabbix config");
-                  }
+                  })
                 }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"
-            >
-              <Settings size={13} /> Configure Zabbix
-            </button>
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-nx-chip text-nx-text text-xs border border-nx disabled:opacity-50 cursor-pointer"
+              >
+                <PlugZap size={13} /> {busyAction === "test" ? "Testing..." : "Test"}
+              </button>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  runAction("sync", async () => {
+                    const [hr, pr] = await Promise.all([
+                      apiFetch("/api/zabbix/hosts/sync", { method: "POST" }),
+                      apiFetch("/api/zabbix/problems/sync", { method: "POST" }),
+                    ]);
+                    pushToast(`Synced ${hr?.synced ?? 0} hosts and ${pr?.synced ?? 0} problems`, "success");
+                    await loadAll();
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-nx-chip text-nx-text text-xs border border-nx disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw size={13} className={busyAction === "sync" ? "animate-spin" : ""} />
+                {busyAction === "sync" ? "Syncing..." : "Sync Now"}
+              </button>
+            </>
+          )}
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setServerUrl(config?.server_url || "");
+                  setApiToken("");
+                  setVerifyTls(config?.verify_tls ?? true);
+                  setConfigOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium cursor-pointer"
+              >
+                <Settings size={13} /> Configure Zabbix
+              </button>
+              {config?.configured && (
+                <button
+                  type="button"
+                  onClick={() => setDisconnectOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg nx-badge-error border text-xs font-medium cursor-pointer"
+                >
+                  <Unplug size={13} /> Disconnect
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
 
       {error && (
-        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
+        <div role="alert" className="nx-badge-error p-3 rounded-xl border text-xs">
           {error}
         </div>
       )}
@@ -164,7 +233,11 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
                       ID: {h.zabbix_host_id} • Mapped Inv ID: {h.inventory_host_id || "Unmatched"}
                     </div>
                   </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] self-start ${h.availability === "available" ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400" : "bg-rose-500/20 text-rose-700 dark:text-rose-400"}`}>
+                  <span
+                    className={`px-2 py-0.5 rounded border text-[10px] self-start ${
+                      h.availability === "available" ? "nx-badge-success" : "nx-badge-error"
+                    }`}
+                  >
                     {h.availability}
                   </span>
                 </div>
@@ -184,28 +257,29 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
           ) : (
             <div className="space-y-2 max-h-72 overflow-y-auto">
               {problems.map((p) => (
-                <div key={p.id} className="p-2.5 rounded-lg bg-nx-subtle border border-nx flex justify-between items-center text-xs">
-                  <div>
-                    <div className="font-semibold text-nx-text">{p.problem_name}</div>
+                <div key={p.id} className="p-2.5 rounded-lg bg-nx-subtle border border-nx flex justify-between items-center gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-nx-text truncate">{p.problem_name}</div>
                     <div className="text-[11px] text-nx-muted">
-                      Host: {p.hostname} • Severity: {p.severity} • {p.acknowledged ? "Acknowledged" : "Unacknowledged"}
+                      Host: {p.hostname} • Severity: {p.severity} • Status: {p.status} •{" "}
+                      {p.acknowledged ? "Acknowledged" : "Unacknowledged"}
                     </div>
                   </div>
                   {canOperate && !p.acknowledged && (
                     <button
-                      onClick={async () => {
-                        try {
-                          setError(null);
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        runAction(`ack-${p.id}`, async () => {
                           await apiFetch(`/api/zabbix/problems/${p.id}/acknowledge`, {
                             method: "POST",
                             body: JSON.stringify({ message: "Acknowledged via NexusOps" }),
                           });
+                          pushToast("Problem acknowledged", "success");
                           await loadAll();
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : "Failed to acknowledge problem");
-                        }
-                      }}
-                      className="px-2 py-1 rounded bg-amber-600/20 text-amber-700 dark:text-amber-300 text-[11px]"
+                        })
+                      }
+                      className="nx-badge-warn px-2.5 py-1 rounded border text-[11px] shrink-0 cursor-pointer"
                     >
                       Ack
                     </button>
@@ -216,6 +290,112 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
           )}
         </div>
       </div>
+
+      {/* Secure Zabbix Configuration Modal (masked API token) */}
+      <GlassModal
+        open={configOpen}
+        title="Configure Zabbix Integration"
+        description="API token is encrypted with Fernet at rest and never returned to the browser."
+        onClose={() => {
+          setConfigOpen(false);
+          setApiToken("");
+        }}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setConfigOpen(false);
+                setApiToken("");
+              }}
+              className="px-3 py-1.5 rounded-xl bg-nx-chip border border-nx text-xs text-nx-secondary cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!serverUrl.trim() || !apiToken.trim() || busyAction === "save"}
+              onClick={() =>
+                runAction("save", async () => {
+                  await apiFetch("/api/zabbix/config", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      server_url: serverUrl.trim(),
+                      api_token: apiToken.trim(),
+                      verify_tls: verifyTls,
+                    }),
+                  });
+                  setConfigOpen(false);
+                  setApiToken("");
+                  pushToast("Zabbix configuration saved", "success");
+                  await loadAll();
+                })
+              }
+              className="glass-pill-active px-3.5 py-1.5 rounded-xl text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+            >
+              {busyAction === "save" ? "Saving..." : "Save Configuration"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="zbx-url" className="block text-xs font-medium text-nx-secondary mb-1">
+              Server URL
+            </label>
+            <input
+              id="zbx-url"
+              type="url"
+              value={serverUrl}
+              onChange={(e) => setServerUrl(e.target.value)}
+              placeholder="https://zabbix.company.lan"
+              className="glass-input w-full rounded-xl px-3 py-2 text-xs"
+              autoFocus
+            />
+          </div>
+          <div>
+            <label htmlFor="zbx-token" className="block text-xs font-medium text-nx-secondary mb-1">
+              API Token
+            </label>
+            <input
+              id="zbx-token"
+              type="password"
+              autoComplete="new-password"
+              value={apiToken}
+              onChange={(e) => setApiToken(e.target.value)}
+              placeholder="Enter Zabbix API token"
+              className="glass-input w-full rounded-xl px-3 py-2 text-xs"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-nx-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={verifyTls}
+              onChange={(e) => setVerifyTls(e.target.checked)}
+              className="rounded border-nx accent-blue-600"
+            />
+            Verify TLS certificates
+          </label>
+        </div>
+      </GlassModal>
+
+      <ConfirmDialog
+        open={disconnectOpen}
+        title="Disconnect Zabbix?"
+        message="Remove the stored Zabbix server URL and encrypted API token from NexusOps?"
+        confirmLabel="Disconnect"
+        danger
+        onCancel={() => setDisconnectOpen(false)}
+        onConfirm={() => {
+          setDisconnectOpen(false);
+          runAction("disconnect", async () => {
+            await apiFetch("/api/zabbix/config", { method: "DELETE" });
+            pushToast("Zabbix disconnected", "info");
+            await loadAll();
+          });
+        }}
+      />
     </div>
   );
 }

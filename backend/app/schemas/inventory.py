@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class InventorySummaryResponse(BaseModel):
@@ -136,26 +136,26 @@ class ConnectivityJobOut(BaseModel):
 
 
 class HostCreateRequest(BaseModel):
-    hostname: str
-    ip_address: str
-    operating_system: Optional[str] = "Linux"
-    os_version: Optional[str] = None
-    connection_type: str = "ssh"
+    hostname: str = Field(..., min_length=1, max_length=254, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,253}$")
+    ip_address: str = Field(..., min_length=3, max_length=64, pattern=r"^[A-Za-z0-9.:%_-]+$")
+    operating_system: Optional[str] = Field(default="Linux", max_length=128)
+    os_version: Optional[str] = Field(default=None, max_length=128)
+    connection_type: str = Field(default="ssh", pattern="^(ssh|winrm)$")
     inventory_group_id: Optional[int] = None
-    ansible_port: Optional[int] = None
-    ansible_user: Optional[str] = None
+    ansible_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    ansible_user: Optional[str] = Field(default=None, max_length=64, pattern=r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
     host_vars: Dict[str, Any] = {}
 
 
 class HostUpdateRequest(BaseModel):
-    hostname: Optional[str] = None
-    ip_address: Optional[str] = None
-    operating_system: Optional[str] = None
-    os_version: Optional[str] = None
-    connection_type: Optional[str] = None
+    hostname: Optional[str] = Field(default=None, min_length=1, max_length=254, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,253}$")
+    ip_address: Optional[str] = Field(default=None, min_length=3, max_length=64, pattern=r"^[A-Za-z0-9.:%_-]+$")
+    operating_system: Optional[str] = Field(default=None, max_length=128)
+    os_version: Optional[str] = Field(default=None, max_length=128)
+    connection_type: Optional[str] = Field(default=None, pattern="^(ssh|winrm)$")
     inventory_group_id: Optional[int] = None
-    ansible_port: Optional[int] = None
-    ansible_user: Optional[str] = None
+    ansible_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    ansible_user: Optional[str] = Field(default=None, max_length=64, pattern=r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
     host_vars: Optional[Dict[str, Any]] = None
     is_active: Optional[bool] = None
 
@@ -166,15 +166,15 @@ class BulkDeleteHostsRequest(BaseModel):
 
 
 class GroupCreateRequest(BaseModel):
-    name: str
-    description: Optional[str] = None
-    operating_system: Optional[str] = "Linux"
+    name: str = Field(..., min_length=1, max_length=128, pattern=r"^[^\r\n\[\]]+$")
+    description: Optional[str] = Field(default=None, max_length=500)
+    operating_system: Optional[str] = Field(default="Linux", max_length=64)
 
 
 class GroupUpdateRequest(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    operating_system: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=r"^[^\r\n\[\]]+$")
+    description: Optional[str] = Field(default=None, max_length=500)
+    operating_system: Optional[str] = Field(default=None, max_length=64)
 
 
 class ConnectivityTestResponse(BaseModel):

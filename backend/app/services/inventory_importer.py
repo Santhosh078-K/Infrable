@@ -21,10 +21,12 @@ SENSITIVE_VAR_KEYS = {
 
 def sanitize_vars(raw_vars: Dict[str, Any]) -> Dict[str, Any]:
     """Strip sensitive credential keys before persisting or returning host/group vars."""
+    blocked_substrings = ("password", "passwd", "secret", "token", "api_key", "passphrase", "private_key")
     return {
         k: v
         for k, v in raw_vars.items()
-        if k.lower() not in SENSITIVE_VAR_KEYS and "password" not in k.lower() and "secret" not in k.lower()
+        if k.lower() not in SENSITIVE_VAR_KEYS
+        and not any(tok in k.lower() for tok in blocked_substrings)
     }
 
 

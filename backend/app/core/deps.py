@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.models.models import User
+from app.models.models import User, UserSession
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -25,6 +25,11 @@ def get_current_user(
     username: str | None = payload.get("sub")
     if username is None:
         raise credentials_exception
+    jti: str | None = payload.get("jti")
+    if jti:
+        sess = db.query(UserSession).filter(UserSession.jti == jti).first()
+        if sess is None or sess.is_revoked:
+            raise credentials_exception
     user = db.query(User).filter(User.username == username).first()
     if user is None or not user.is_active:
         raise credentials_exception

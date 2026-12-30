@@ -267,7 +267,11 @@ def test_tool_permissions_approvals_rejection_and_remote_diagnostics(client: Tes
         )
         appr2_id = req2.json()["approval_id"]
         fake_job = MagicMock(id=99999, status="queued")
-        with patch("app.services.ai.tools.enqueue_playbook_job", return_value=fake_job) as mock_enq:
+        with (
+            patch("app.services.ai.tools.enqueue_playbook_job", return_value=fake_job) as mock_enq,
+            patch("app.services.playbook_service.resolve_playbook_path"),
+            patch("app.services.playbook_service.verify_playbook_ready_for_execution"),
+        ):
             app_res = client.post(f"/api/ai/command-center/approvals/{appr2_id}/approve", headers=admin_h, json={"review_note": "OK"})
             assert app_res.status_code == 200
             assert app_res.json()["tool_status"] == "completed"

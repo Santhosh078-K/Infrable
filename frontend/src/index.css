@@ -146,6 +146,7 @@ html.light {
   --color-nx-input: var(--nx-surface-input);
   --color-nx-head: var(--nx-surface-table-head);
   --color-nx-chip: var(--nx-surface-chip);
+  --color-nx: var(--nx-border);
   --color-nx-border: var(--nx-border);
   --color-nx-border-strong: var(--nx-border-strong);
   --color-nx-divider: var(--nx-divider);

@@ -123,8 +123,26 @@ def validate_vnc_target(
     if not is_ip:
         if not _HOSTNAME_RE.match(target):
             raise HTTPException(status_code=400, detail="Invalid VNC target hostname or IP address.")
-        if target.lower() in {"guacd", "guacamole"}:
-            raise HTTPException(status_code=403, detail="Internal Guacamole service hostnames are forbidden.")
+        if target.lower() in {"guacd", "guacamole", "metadata.google.internal", "metadata.internal"}:
+            raise HTTPException(status_code=403, detail="Internal or metadata service hostnames are forbidden.")
+        # Resolve DNS to prevent hostnames pointing at link-local/metadata/unspecified/multicast IPs
+        import socket
+
+        try:
+            infos = socket.getaddrinfo(target, port)
+        except socket.gaierror:
+            infos = []
+        for info in infos:
+            try:
+                resolved_ip = ipaddress.ip_address(info[4][0])
+            except ValueError:
+                continue
+            if resolved_ip.is_unspecified or resolved_ip.is_multicast:
+                raise HTTPException(status_code=403, detail="Hostname resolves to an unspecified or multicast address.")
+            if resolved_ip.is_link_local:
+                raise HTTPException(status_code=403, detail="Hostname resolves to a link-local / cloud metadata address.")
+            if resolved_ip.is_reserved and not resolved_ip.is_loopback:
+                raise HTTPException(status_code=403, detail="Hostname resolves to a reserved IP address.")
 
     if encryption_mode == "ssh_tunnel" and ssh_profile_id is None and not _is_loopback_host(target):
         raise HTTPException(

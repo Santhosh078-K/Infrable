@@ -1,12 +1,20 @@
+import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.api import ai_command_center, auth, dashboard, enterprise, inventory, jobs, onboarding_ai, playbooks, rdp, reports, software, terminal, users, vnc, zabbix
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.init_db import init_db
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","message":"%(message)s"}',
+)
+logger = logging.getLogger("nexusops")
 
 settings = get_settings()
 
@@ -43,7 +51,7 @@ async def lifespan(app: FastAPI):
         await retry_pending_guacamole_revocations(force=True)
         retry_task, retry_stop = start_revocation_retry_loop(interval_seconds=30.0)
     except Exception:
-        pass
+        logger.exception("Failed to start Guacamole pending revocation retry loop")
     try:
         yield
     finally:
@@ -75,8 +83,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With"],
 )
 
 
@@ -109,3 +117,16 @@ app.include_router(vnc.router)
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "app": settings.APP_NAME}
+
+
+@app.get("/api/health/ready")
+def readiness_check():
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ready", "database": "ok", "app": settings.APP_NAME}
+    except Exception:
+        logger.exception("Readiness check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    finally:
+        db.close()

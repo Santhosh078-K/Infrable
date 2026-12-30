@@ -52,19 +52,22 @@ def list_execution_reports(
     avg_duration = round(sum(durations) / len(durations), 2) if durations else 0.0
     success_rate = round((successful_runs / total_runs) * 100, 1) if total_runs else 0.0
 
+    pb_ids = {j.playbook_id for j in jobs if j.playbook_id is not None}
+    user_ids = {j.started_by for j in jobs if j.started_by is not None}
+    pb_map = {p.id: p.name for p in db.query(Playbook).filter(Playbook.id.in_(pb_ids)).all()} if pb_ids else {}
+    user_map = {u.id: u.username for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
+
     items = []
     for j in jobs:
-        pb = db.query(Playbook).filter(Playbook.id == j.playbook_id).first() if j.playbook_id else None
-        initiator = db.query(User).filter(User.id == j.started_by).first() if j.started_by else None
         items.append(
             {
                 "id": j.id,
                 "job_name": j.job_name,
                 "playbook_id": j.playbook_id,
-                "playbook_name": pb.name if pb else j.job_name,
+                "playbook_name": pb_map.get(j.playbook_id, j.job_name) if j.playbook_id is not None else j.job_name,
                 "status": j.status,
                 "target_hosts": j.target_hosts or "all",
-                "initiated_by": initiator.username if initiator else "system",
+                "initiated_by": user_map.get(j.started_by, "system") if j.started_by is not None else "system",
                 "started_at": j.started_at.isoformat() if j.started_at else None,
                 "completed_at": j.completed_at.isoformat() if j.completed_at else None,
                 "execution_duration": j.execution_duration,

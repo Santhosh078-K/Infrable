@@ -1,24 +1,32 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from pydantic import BaseModel, Field
-
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.deps import get_current_user
-from app.core.security import create_access_token, get_password_hash, verify_password
-from app.models.models import AuditLog, LoginAttempt, User
+from app.core.deps import get_current_user, oauth2_scheme
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    get_password_hash,
+    verify_password,
+)
+from app.models.models import AuditLog, LoginAttempt, User, UserSession
 from app.schemas.schemas import TokenResponse, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 MAX_LOGIN_ATTEMPTS = 5
+MAX_IP_LOGIN_ATTEMPTS = 25
 LOCKOUT_SECONDS = 300
 
 
-def _check_rate_limit(db: Session, key: str) -> None:
+def _check_rate_limit(db: Session, key: str, ip_key: str) -> None:
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=LOCKOUT_SECONDS)
     # Bounded cleanup of expired attempts
     db.query(LoginAttempt).filter(LoginAttempt.attempted_at < cutoff).delete()
@@ -28,15 +36,21 @@ def _check_rate_limit(db: Session, key: str) -> None:
         .filter(LoginAttempt.rate_key == key, LoginAttempt.attempted_at >= cutoff)
         .count()
     )
-    if recent_count >= MAX_LOGIN_ATTEMPTS:
+    ip_count = (
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.rate_key == ip_key, LoginAttempt.attempted_at >= cutoff)
+        .count()
+    )
+    if recent_count >= MAX_LOGIN_ATTEMPTS or ip_count >= MAX_IP_LOGIN_ATTEMPTS:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many failed login attempts. Please try again later.",
         )
 
 
-def _record_failure(db: Session, key: str) -> None:
+def _record_failure(db: Session, key: str, ip_key: str) -> None:
     db.add(LoginAttempt(rate_key=key))
+    db.add(LoginAttempt(rate_key=ip_key))
     db.commit()
 
 
@@ -53,11 +67,12 @@ def login(
 ):
     client_ip = request.client.host if request.client else "unknown"
     rate_key = f"{form_data.username}:{client_ip}"
-    _check_rate_limit(db, rate_key)
+    ip_key = f"__ip__:{client_ip}"
+    _check_rate_limit(db, rate_key, ip_key)
 
     user = db.query(User).filter(User.username == form_data.username).first()
     if not user or not verify_password(form_data.password, user.password_hash):
-        _record_failure(db, rate_key)
+        _record_failure(db, rate_key, ip_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -70,7 +85,25 @@ def login(
         )
 
     _clear_failures(db, rate_key)
-    token = create_access_token(subject=user.username, role=user.role)
+    settings = get_settings()
+    jti = uuid.uuid4().hex
+    expires_at = datetime.now(timezone.utc) + timedelta(
+        minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+    token = create_access_token(
+        subject=user.username,
+        role=user.role,
+        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        jti=jti,
+    )
+    db.add(
+        UserSession(
+            user_id=user.id,
+            jti=jti,
+            is_revoked=False,
+            expires_at=expires_at,
+        )
+    )
     db.add(
         AuditLog(
             user_id=user.id,
@@ -81,6 +114,34 @@ def login(
     )
     db.commit()
     return TokenResponse(access_token=token)
+
+
+@router.post("/logout")
+def logout(
+    token: str = Depends(oauth2_scheme),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    payload = decode_access_token(token) or {}
+    jti = payload.get("jti")
+    if jti:
+        sess = (
+            db.query(UserSession)
+            .filter(UserSession.jti == jti, UserSession.user_id == current_user.id)
+            .first()
+        )
+        if sess:
+            sess.is_revoked = True
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="USER_LOGOUT",
+            target=current_user.username,
+            details="User session revoked on logout",
+        )
+    )
+    db.commit()
+    return {"status": "logged_out"}
 
 
 @router.get("/me", response_model=UserOut)
@@ -114,7 +175,14 @@ def first_run_setup(payload: SetupAdminRequest, db: Session = Depends(get_db)):
         is_active=True,
     )
     db.add(admin)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Setup already completed or user exists.",
+        )
     db.add(AuditLog(user_id=admin.id, action="ADMIN_SETUP", target=admin.username, details="One-time administrator setup completed"))
     db.commit()
     db.refresh(admin)

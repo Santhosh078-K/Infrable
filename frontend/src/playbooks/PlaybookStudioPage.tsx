@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Sparkles, Wand2 } from "lucide-react";
 import { createPlaybook, getToken } from "../services/api";
+import type { User } from "../types";
 
 interface TemplateItem {
   id: string;
@@ -11,7 +12,9 @@ interface TemplateItem {
   content: string;
 }
 
-export function PlaybookStudioPage() {
+export function PlaybookStudioPage({ user }: { user?: User }) {
+  const canGenerate = user ? user.role === "administrator" || user.role === "operator" : true;
+  const canSave = user ? user.role === "administrator" : true;
   const [tab, setTab] = useState<"nl" | "templates">("nl");
   const [prompt, setPrompt] = useState("");
   const [osType, setOsType] = useState("linux");
@@ -142,9 +145,11 @@ export function PlaybookStudioPage() {
               <option value="windows">Windows</option>
             </select>
             <button
+              type="button"
               onClick={handleGenerate}
-              disabled={!prompt.trim()}
-              className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium flex items-center gap-1.5 disabled:opacity-50"
+              disabled={!prompt.trim() || !canGenerate}
+              title={canGenerate ? undefined : "Requires operator or administrator role"}
+              className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <Wand2 className="w-4 h-4" />
               Generate YAML
@@ -154,8 +159,9 @@ export function PlaybookStudioPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {templates.map((t) => (
-            <div
+            <button
               key={t.id}
+              type="button"
               onClick={() => {
                 setDraftName(t.id);
                 setDraftCategory(t.category || (t.os_compatibility === "windows" ? "windows" : "audits"));
@@ -163,12 +169,12 @@ export function PlaybookStudioPage() {
                 setDraftContent(t.content);
                 setOsType(t.os_compatibility);
               }}
-              className="p-4 rounded-xl bg-nx-surface border border-nx hover:border-teal-500/40 cursor-pointer space-y-1.5"
+              className="text-left p-4 rounded-xl bg-nx-surface border border-nx hover:border-teal-500/40 cursor-pointer space-y-1.5"
             >
               <div className="text-sm font-semibold text-nx-text">{t.name}</div>
               <div className="text-xs text-nx-muted">{t.description}</div>
-              <div className="text-[11px] text-teal-400 uppercase pt-1">{t.os_compatibility}</div>
-            </div>
+              <div className="text-[11px] text-teal-600 dark:text-teal-400 uppercase pt-1">{t.os_compatibility}</div>
+            </button>
           ))}
         </div>
       )}
@@ -186,7 +192,7 @@ export function PlaybookStudioPage() {
       )}
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
+        <div role="alert" className="nx-badge-error p-3 rounded-lg border text-sm">
           {error}
         </div>
       )}
@@ -217,14 +223,20 @@ export function PlaybookStudioPage() {
             rows={12}
             value={draftContent}
             onChange={(e) => setDraftContent(e.target.value)}
-            className="w-full p-3 rounded-lg bg-nx-subtle border border-nx text-xs font-mono text-teal-100"
+            aria-label="Draft playbook YAML content"
+            className="w-full p-3 rounded-lg bg-nx-code border border-nx text-xs font-mono text-nx-code-text"
           />
-          <button
-            onClick={handleSaveDraft}
-            className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium"
-          >
-            Save Draft to Library
-          </button>
+          {canSave ? (
+            <button
+              type="button"
+              onClick={handleSaveDraft}
+              className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium cursor-pointer"
+            >
+              Save Draft to Library
+            </button>
+          ) : (
+            <div className="text-xs text-nx-muted">Saving drafts to the playbook library requires administrator privileges.</div>
+          )}
         </div>
       )}
     </div>

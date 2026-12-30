@@ -297,7 +297,11 @@ def test_job_retry_restores_settings_and_failed_hosts(client: TestClient):
     )
     assert forbidden.status_code == 403
 
-    with patch("app.api.jobs.dispatch_existing_playbook_job") as mock_dispatch:
+    with (
+        patch("app.api.jobs.dispatch_existing_playbook_job") as mock_dispatch,
+        patch("app.services.playbook_service.resolve_playbook_path"),
+        patch("app.services.playbook_service.verify_playbook_ready_for_execution"),
+    ):
         res = client.post(
             f"/api/jobs/{orig_id}/retry",
             headers=headers,

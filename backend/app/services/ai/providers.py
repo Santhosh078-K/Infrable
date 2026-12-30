@@ -1,24 +1,13 @@
 import json
 from typing import Any, AsyncGenerator, Dict, List, Optional
-from urllib.parse import urlparse
-
 import httpx
 
+from app.core.redaction import redact_secrets
+from app.core.url_safety import is_local_url, validate_outbound_url  # noqa: F401
 from app.models.models import AIProvider
 from app.services.enterprise_service import CredentialEncryptionError, decrypt_secret
-from app.services.software_service import redact_secrets
 
 SUPPORTED_PROVIDER_TYPES = {"ollama", "openai_compatible", "openai", "anthropic"}
-
-
-def is_local_url(url: str) -> bool:
-    try:
-        host = (urlparse(url).hostname or "").lower()
-    except ValueError:
-        return False
-    return host in {"localhost", "127.0.0.1", "::1", "ollama", "host.docker.internal"} or host.startswith(
-        ("10.", "192.168.", "172.")
-    )
 
 
 def get_provider_api_key(provider: AIProvider) -> Optional[str]:

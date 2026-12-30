@@ -348,7 +348,13 @@ def recover_stale_remote_access_state(db: Session) -> dict:
 
 
 async def fetch_ssh_fingerprint(ip_address: str, port: int = 22) -> str:
-    key = await asyncssh.get_server_host_key(ip_address, port=port)
+    try:
+        key = await asyncio.wait_for(
+            asyncssh.get_server_host_key(ip_address, port=port),
+            timeout=10.0,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="Timed out retrieving SSH host key")
     if not key:
         raise HTTPException(status_code=502, detail="Could not retrieve SSH host key")
     return key.get_fingerprint("sha256")

@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     ANSIBLE_HOST_KEY_CHECKING: bool = True
     ANSIBLE_KNOWN_HOSTS_FILE: str = "./data/ssh_known_hosts"
     JOB_STALE_TIMEOUT_MINUTES: int = 10
+    PLAYBOOK_TIMEOUT_SECONDS: int = 300
+    DEPLOYMENT_TIMEOUT_SECONDS: int = 600
+    ENABLE_AUTO_SCHEDULER: bool = True
+    ALLOW_EXTERNAL_AI_PROVIDERS: bool = False
 
     SOFTWARE_REPO_URL: str = "http://localhost:8080/repository"
     ZABBIX_URL: str = ""

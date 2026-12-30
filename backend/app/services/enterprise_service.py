@@ -1,6 +1,9 @@
 import base64
 import hashlib
+import hmac
+import os
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,6 +13,10 @@ from app.core.config import get_settings
 
 BACKUP_DIR = Path(__file__).resolve().parents[2] / "data" / "backups"
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    os.chmod(BACKUP_DIR, 0o700)
+except OSError:
+    pass
 
 
 class CredentialEncryptionError(RuntimeError):
@@ -75,18 +82,26 @@ def rotate_secret_ciphertext(ciphertext: str) -> str:
 def create_sqlite_backup() -> tuple[str, str, int, str]:
     """Create a consistent SQLite backup using sqlite3.Connection.backup()."""
     settings = get_settings()
-    db_path = settings.DATABASE_URL.replace("sqlite:///", "", 1)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"nexusops_backup_{ts}.db"
-    dest = BACKUP_DIR / filename
+    raw_path = settings.DATABASE_URL.replace("sqlite:///", "", 1).split("?", 1)[0]
+    if not raw_path or raw_path == ":memory:":
+        raise ValueError("Cannot back up an in-memory SQLite database.")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    filename = f"nexusops_backup_{ts}_{uuid.uuid4().hex[:6]}.db"
+    dest = (BACKUP_DIR / filename).resolve()
+    dest.relative_to(BACKUP_DIR.resolve())
 
-    src_conn = sqlite3.connect(db_path)
+    src_conn = sqlite3.connect(raw_path)
     dst_conn = sqlite3.connect(str(dest))
     try:
         src_conn.backup(dst_conn)
     finally:
         dst_conn.close()
         src_conn.close()
+
+    try:
+        os.chmod(dest, 0o600)
+    except OSError:
+        pass
 
     sha256 = hashlib.sha256()
     with open(dest, "rb") as f:
@@ -97,11 +112,15 @@ def create_sqlite_backup() -> tuple[str, str, int, str]:
 
 
 def verify_backup_checksum(file_path: str, expected_sha256: str) -> bool:
-    p = Path(file_path)
-    if not p.exists():
+    try:
+        p = Path(file_path).resolve()
+        p.relative_to(BACKUP_DIR.resolve())
+    except (ValueError, OSError):
+        return False
+    if not p.is_file():
         return False
     sha256 = hashlib.sha256()
     with open(p, "rb") as f:
         while chunk := f.read(1024 * 1024):
             sha256.update(chunk)
-    return sha256.hexdigest() == expected_sha256
+    return hmac.compare_digest(sha256.hexdigest(), (expected_sha256 or "").lower())
