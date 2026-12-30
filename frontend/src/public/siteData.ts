@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { ElementType } from "react";
 
-export const GITHUB_REPO_URL = "https://github.com/Santhosh078-K/nexusops";
+export const GITHUB_REPO_URL = "https://github.com/Santhosh078-K/infrable";
 
 export type PublicPath =
   | "/"
@@ -221,41 +221,41 @@ export const WORKFLOW_STEPS: {
 
 export const ROUTE_META: Record<string, { title: string; description: string }> = {
   "/": {
-    title: "NexusOps — One Platform. Complete Infrastructure Control.",
+    title: "INFRABLE — Infrastructure, Simplified.",
     description:
       "Automate, monitor, and manage Windows and Linux infrastructure from one self-hosted platform combining Ansible automation, SSH/SFTP, VNC/RDP remote access, and audit logging.",
   },
   "/features": {
-    title: "Features — NexusOps",
+    title: "Features — INFRABLE",
     description:
-      "Explore NexusOps capabilities: inventory, Ansible automation, playbook validation, software deployment, SSH, SFTP, VNC, RDP, Zabbix monitoring, reports, and local AI.",
+      "Explore INFRABLE capabilities: inventory, Ansible automation, playbook validation, software deployment, SSH, SFTP, VNC, RDP, Zabbix monitoring, reports, and local AI.",
   },
   "/solutions": {
-    title: "Solutions — NexusOps",
+    title: "Solutions — INFRABLE",
     description:
-      "See how NexusOps supports private air-gapped LANs, mixed Windows and Linux fleets, secure remote access teams, and compliance-focused IT operations.",
+      "See how INFRABLE supports private air-gapped LANs, mixed Windows and Linux fleets, secure remote access teams, and compliance-focused IT operations.",
   },
   "/architecture": {
-    title: "Architecture — NexusOps",
+    title: "Architecture — INFRABLE",
     description:
-      "Technical architecture of NexusOps: React frontend, FastAPI backend, SQLite/SQLAlchemy database, Ansible Core engine, AsyncSSH, Apache Guacamole, Zabbix, and Ollama.",
+      "Technical architecture of INFRABLE: React frontend, FastAPI backend, SQLite/SQLAlchemy database, Ansible Core engine, AsyncSSH, Apache Guacamole, Zabbix, and Ollama.",
   },
   "/documentation": {
-    title: "Documentation — NexusOps",
+    title: "Documentation — INFRABLE",
     description:
-      "Setup guide, environment variables, offline Guacamole RDP/VNC deployment, and security defaults for self-hosting NexusOps.",
+      "Setup guide, environment variables, offline Guacamole RDP/VNC deployment, and security defaults for self-hosting INFRABLE.",
   },
   "/about": {
-    title: "About — NexusOps",
+    title: "About — INFRABLE",
     description:
-      "About NexusOps — an open-source, self-hosted IT infrastructure automation and remote operations platform.",
+      "About INFRABLE — an open-source, self-hosted IT infrastructure automation and remote operations platform.",
   },
   "/login": {
-    title: "Sign In — NexusOps",
-    description: "Sign in to your self-hosted NexusOps infrastructure operations console.",
+    title: "Sign In — INFRABLE",
+    description: "Sign in to your self-hosted INFRABLE infrastructure operations console.",
   },
   "/app": {
-    title: "Console — NexusOps",
-    description: "NexusOps authenticated infrastructure automation and remote access console.",
+    title: "Console — INFRABLE",
+    description: "INFRABLE authenticated infrastructure automation and remote access console.",
   },
 };

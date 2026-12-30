@@ -149,7 +149,7 @@ def validate_vnc_target(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "SSH Tunnel encryption mode requires either a loopback target (127.0.0.1, ::1, or localhost) "
-                "or a saved SSH tunnel profile (ssh_profile_id) so NexusOps can establish the tunnel securely."
+                "or a saved SSH tunnel profile (ssh_profile_id) so INFRABLE can establish the tunnel securely."
             ),
         )
 
@@ -1015,7 +1015,7 @@ async def connect_vnc_profile(
             detail=(
                 "This profile requires TLS/VeNCrypt encryption, but GUACAMOLE_VNC_TLS_SUPPORTED is false. "
                 "Use 'ssh_tunnel' loopback forwarding or enable verified TLS support on guacd; "
-                "NexusOps will not silently downgrade to plaintext VNC."
+                "INFRABLE will not silently downgrade to plaintext VNC."
             ),
         )
 
@@ -1064,7 +1064,7 @@ async def connect_vnc_profile(
             )
 
     session_uuid = str(uuid.uuid4())
-    conn_name = f"nexusops-vnc-{prof.id}-{session_uuid[:8]}"
+    conn_name = f"infrable-vnc-{prof.id}-{session_uuid[:8]}"
 
     # Fail fast before opening an SSH tunnel if Guacamole itself is unconfigured.
     if not is_guacamole_configured():

@@ -272,7 +272,7 @@ export function UsersPage() {
       <GlassModal
         open={userModalOpen}
         title="Create User Account"
-        description="Provision a new NexusOps user with RBAC role assignment."
+        description="Provision a new INFRABLE user with RBAC role assignment."
         onClose={() => setUserModalOpen(false)}
         maxWidth="max-w-md"
         footer={

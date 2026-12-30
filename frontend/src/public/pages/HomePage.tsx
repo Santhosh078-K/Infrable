@@ -37,7 +37,7 @@ export function HomePage({ isAuthenticated, onNavigate }: HomePageProps) {
 
             <p className="text-sm sm:text-base text-nx-secondary leading-relaxed max-w-xl">
               Automate, monitor and manage your entire IT infrastructure from one intelligent
-              platform. NexusOps brings infrastructure automation, remote access and centralized
+              platform. INFRABLE brings infrastructure automation, remote access and centralized
               operations together.
             </p>
 
@@ -125,12 +125,12 @@ export function HomePage({ isAuthenticated, onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* D. How NexusOps Works (5 steps) */}
+      {/* D. How INFRABLE Works (5 steps) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="rounded-2xl border border-blue-500/20 bg-nx-subtle p-6 sm:p-8">
           <div className="text-center lg:text-left mb-8">
             <h2 className="text-2xl font-bold text-nx-text">
-              How <span className="text-sky-700 dark:text-sky-400">NexusOps</span> Works?
+              How <span className="text-sky-700 dark:text-sky-400">INFRABLE</span> Works?
             </h2>
             <p className="text-sm text-nx-muted mt-1">
               Get started in five structured steps from host discovery to audited reporting.
@@ -177,7 +177,7 @@ export function HomePage({ isAuthenticated, onNavigate }: HomePageProps) {
             Explore the Platform Workspace
           </h2>
           <p className="text-sm text-nx-muted max-w-2xl mx-auto">
-            Preview the core modules that ship inside the authenticated NexusOps console.
+            Preview the core modules that ship inside the authenticated INFRABLE console.
           </p>
         </div>
         <DashboardShowcase />

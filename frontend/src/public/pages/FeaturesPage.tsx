@@ -23,7 +23,7 @@ export function FeaturesPage({ onNavigate }: FeaturesPageProps) {
       <div className="text-center space-y-3 max-w-2xl mx-auto">
         <h1 className="text-3xl sm:text-4xl font-extrabold text-nx-text">Platform Features</h1>
         <p className="text-sm sm:text-base text-nx-muted">
-          Every module below exists in the NexusOps repository. Optional integrations that require
+          Every module below exists in the INFRABLE repository. Optional integrations that require
           an external service or gateway are explicitly badged.
         </p>
       </div>

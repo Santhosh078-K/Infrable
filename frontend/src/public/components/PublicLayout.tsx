@@ -17,14 +17,16 @@ export function NexusBrand({ onClick }: { onClick?: () => void }) {
       type="button"
       onClick={onClick}
       className="flex items-center gap-2.5 text-left group shrink-0"
-      aria-label="NexusOps Home"
+      aria-label="INFRABLE Home"
     >
-      <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/30">
-        <ShieldCheck size={19} strokeWidth={2.2} />
-      </div>
+      <img
+        src="/infrable-logo.jpg"
+        alt="INFRABLE"
+        className="h-9 w-9 rounded-xl object-cover shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/30"
+      />
       <span className="text-lg font-bold tracking-tight">
-        <span className="text-nx-text">Nexus</span>
-        <span className="text-sky-700 dark:text-sky-400">Ops</span>
+        <span className="text-nx-text">INFRA</span>
+        <span className="text-sky-700 dark:text-sky-400">BLE</span>
       </span>
     </button>
   );
@@ -92,7 +94,7 @@ export function PublicLayout({
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noreferrer"
-              aria-label="NexusOps on GitHub"
+              aria-label="INFRABLE on GitHub"
               title="View on GitHub"
               className="hidden sm:inline-flex p-2 rounded-lg text-nx-secondary hover:text-nx-text hover:bg-nx-chip transition-colors"
             >
@@ -239,14 +241,14 @@ export function PublicLayout({
           </div>
 
           <div className="mt-10 pt-6 border-t border-nx flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-nx-subtle-text">
-            <p>© {new Date().getFullYear()} NexusOps. Open-source self-hosted infrastructure platform.</p>
+            <p>© {new Date().getFullYear()} INFRABLE. Open-source self-hosted infrastructure platform.</p>
             <a
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 text-nx-muted hover:text-sky-400 transition-colors"
             >
-              <GitHubIcon size={14} /> Santhosh078-K/nexusops
+              <GitHubIcon size={14} /> Santhosh078-K/infrable
             </a>
           </div>
         </div>

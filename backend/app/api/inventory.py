@@ -701,7 +701,7 @@ def delete_host(
     if not host:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Host not found")
     hostname = host.hostname
-    db.add(AuditLog(user_id=current_user.id, action="HOST_DELETE", target=hostname, details="Removed host from NexusOps inventory"))
+    db.add(AuditLog(user_id=current_user.id, action="HOST_DELETE", target=hostname, details="Removed host from INFRABLE inventory"))
     db.delete(host)
     db.commit()
 

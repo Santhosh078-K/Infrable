@@ -1,4 +1,4 @@
-# NEXUSOPS — Complete Security Audit (`docs/SECURITY_AUDIT.md`)
+# INFRABLE — Complete Security Audit (`docs/SECURITY_AUDIT.md`)
 
 ## Audit Scope
 Full-stack review of `backend/app/` (FastAPI, SQLAlchemy 2.0, SQLite, `ansible-runner`), `frontend/src/` (React + TypeScript + Vite), `.gitignore`, and deployment configuration.

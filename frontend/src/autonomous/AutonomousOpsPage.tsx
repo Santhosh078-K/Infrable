@@ -170,7 +170,7 @@ export function AutonomousOpsPage({ user }: { user: User }) {
               Autonomous Operations Engine
             </h1>
             <p className="text-xs text-nx-muted">
-              AI recommends → NexusOps validates &amp; authorizes → Ansible executes → Zabbix verifies.
+              AI recommends → INFRABLE validates &amp; authorizes → Ansible executes → Zabbix verifies.
             </p>
           </div>
         </div>
@@ -184,14 +184,14 @@ export function AutonomousOpsPage({ user }: { user: User }) {
           </button>
           <button
             type="button"
-            onClick={() => downloadAuthenticatedBlob("/api/autonomous-ops/reports/export/csv", "nexusops_incidents.csv")}
+            onClick={() => downloadAuthenticatedBlob("/api/autonomous-ops/reports/export/csv", "infrable_incidents.csv")}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-nx-chip border border-nx text-xs text-nx-secondary hover:text-nx-text cursor-pointer"
           >
             <Download size={13} /> CSV
           </button>
           <button
             type="button"
-            onClick={() => downloadAuthenticatedBlob("/api/autonomous-ops/reports/export/pdf", "nexusops_incidents.pdf")}
+            onClick={() => downloadAuthenticatedBlob("/api/autonomous-ops/reports/export/pdf", "infrable_incidents.pdf")}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-nx-chip border border-nx text-xs text-nx-secondary hover:text-nx-text cursor-pointer"
           >
             <Download size={13} /> PDF
@@ -626,7 +626,7 @@ export function AutonomousOpsPage({ user }: { user: User }) {
       <ConfirmDialog
         open={executeTarget !== null}
         title="Execute Approved Remediation?"
-        message="NexusOps will revalidate the approval hash, target host, and playbook before launching Ansible."
+        message="INFRABLE will revalidate the approval hash, target host, and playbook before launching Ansible."
         confirmLabel="Execute Now"
         danger
         onCancel={() => setExecuteTarget(null)}

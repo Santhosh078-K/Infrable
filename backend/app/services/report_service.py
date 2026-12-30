@@ -164,7 +164,7 @@ def _draw_header_footer(canvas, doc, title: str):
     canvas.saveState()
     canvas.setFont("Helvetica-Bold", 9)
     canvas.setFillColor(colors.HexColor("#1e293b"))
-    canvas.drawString(15 * mm, doc.pagesize[1] - 12 * mm, f"NEXUSOPS / INFRA CORE — {title}")
+    canvas.drawString(15 * mm, doc.pagesize[1] - 12 * mm, f"INFRABLE / INFRA CORE — {title}")
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(colors.HexColor("#64748b"))
     canvas.drawRightString(

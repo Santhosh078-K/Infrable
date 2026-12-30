@@ -123,7 +123,7 @@ export function ReportsPage() {
           </button>
           <button
             onClick={() =>
-              downloadBlob(`/api/reports/executions/export/csv${buildQuery()}`, "nexusops_executions.csv")
+              downloadBlob(`/api/reports/executions/export/csv${buildQuery()}`, "infrable_executions.csv")
             }
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium"
           >
@@ -131,7 +131,7 @@ export function ReportsPage() {
           </button>
           <button
             onClick={() =>
-              downloadBlob(`/api/reports/executions/export/pdf${buildQuery()}`, "nexusops_executions_summary.pdf")
+              downloadBlob(`/api/reports/executions/export/pdf${buildQuery()}`, "infrable_executions_summary.pdf")
             }
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
           >
@@ -271,7 +271,7 @@ export function ReportsPage() {
                       onClick={() =>
                         downloadBlob(
                           `/api/reports/executions/${item.id}/pdf`,
-                          `nexusops_execution_${item.id}.pdf`
+                          `infrable_execution_${item.id}.pdf`
                         )
                       }
                       className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-600/20 hover:bg-blue-600/30 text-blue-700 dark:text-blue-300 text-[11px]"

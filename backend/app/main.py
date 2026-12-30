@@ -15,7 +15,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","message":"%(message)s"}',
 )
-logger = logging.getLogger("nexusops")
+logger = logging.getLogger("infrable")
 
 settings = get_settings()
 
@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="NEXUSOPS API",
+    title="INFRABLE API",
     description="Centralized IT Infrastructure Automation Platform",
     version="0.1.0",
     lifespan=lifespan,

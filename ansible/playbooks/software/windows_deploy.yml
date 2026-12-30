@@ -1,5 +1,5 @@
 ---
-- name: NexusOps Controlled Windows Software Deployment
+- name: INFRABLE Controlled Windows Software Deployment
   hosts: "{{ target_hosts | default('all') }}"
   gather_facts: true
   vars:

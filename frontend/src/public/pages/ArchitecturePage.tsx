@@ -26,7 +26,7 @@ export function ArchitecturePage() {
       <div className="text-center space-y-3 max-w-2xl mx-auto">
         <h1 className="text-3xl sm:text-4xl font-extrabold text-nx-text">System Architecture</h1>
         <p className="text-sm sm:text-base text-nx-muted">
-          How NexusOps connects the browser console, FastAPI control plane, Ansible Core engine,
+          How INFRABLE connects the browser console, FastAPI control plane, Ansible Core engine,
           and remote access gateways.
         </p>
       </div>

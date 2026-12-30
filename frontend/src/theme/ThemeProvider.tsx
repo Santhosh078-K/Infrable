@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 
 export type ThemeMode = "dark" | "light";
 
-const STORAGE_KEY = "nexusops_theme";
+const STORAGE_KEY = "infrable_theme";
 
 function readInitialTheme(): ThemeMode {
   try {

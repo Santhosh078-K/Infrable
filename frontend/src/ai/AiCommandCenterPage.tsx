@@ -648,7 +648,7 @@ export function AiCommandCenterPage({
                     Start an evidence-backed operations session
                   </div>
                   <p className="text-xs text-nx-muted max-w-md mx-auto">
-                    Select a host and specialist agent, or run a slash command below. Secrets are redacted before leaving NexusOps, and high-impact actions require approval.
+                    Select a host and specialist agent, or run a slash command below. Secrets are redacted before leaving INFRABLE, and high-impact actions require approval.
                   </p>
                 </div>
               )}

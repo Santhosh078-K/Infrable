@@ -440,7 +440,7 @@ async def terminal_websocket(
         if not host or not fp:
             final_status = "failed"
             close_reason = "Host or fingerprint unavailable"
-            await websocket.send_text("\r\n[NexusOps] Host or approved fingerprint not found.\r\n")
+            await websocket.send_text("\r\n[INFRABLE] Host or approved fingerprint not found.\r\n")
             await websocket.close(code=1008)
             return
 
@@ -465,7 +465,7 @@ async def terminal_websocket(
             term_size=(init_cols, init_rows),
         )
         await websocket.send_text(
-            f"\r\n[NexusOps] Connected to {host.hostname} ({host.ip_address}:{sess.ssh_port}) as {sess.ssh_username}.\r\n"
+            f"\r\n[INFRABLE] Connected to {host.hostname} ({host.ip_address}:{sess.ssh_port}) as {sess.ssh_username}.\r\n"
         )
 
         async def read_ssh():
@@ -502,7 +502,7 @@ async def terminal_websocket(
                 final_status = "timeout"
                 close_reason = "Idle timeout"
                 try:
-                    await websocket.send_text("\r\n[NexusOps] Session idle timeout reached.\r\n")
+                    await websocket.send_text("\r\n[INFRABLE] Session idle timeout reached.\r\n")
                 except Exception:
                     pass
             except WebSocketDisconnect:
@@ -541,7 +541,7 @@ async def terminal_websocket(
                 final_status = "timeout"
                 close_reason = "Maximum session duration reached"
                 try:
-                    await websocket.send_text("\r\n[NexusOps] Maximum session duration reached.\r\n")
+                    await websocket.send_text("\r\n[INFRABLE] Maximum session duration reached.\r\n")
                 except Exception:
                     pass
             for t in pending:
@@ -556,7 +556,7 @@ async def terminal_websocket(
         final_status = "failed"
         close_reason = "Authentication or configuration rejected"
         try:
-            await websocket.send_text(f"\r\n[NexusOps Security] {exc.detail}\r\n")
+            await websocket.send_text(f"\r\n[INFRABLE Security] {exc.detail}\r\n")
         except Exception:
             pass
     except asyncssh.HostKeyNotVerifiable:
@@ -564,7 +564,7 @@ async def terminal_websocket(
         close_reason = "SSH host key verification failed"
         try:
             await websocket.send_text(
-                "\r\n[NexusOps Security] SSH host key verification failed (key mismatch or changed).\r\n"
+                "\r\n[INFRABLE Security] SSH host key verification failed (key mismatch or changed).\r\n"
             )
         except Exception:
             pass
@@ -573,7 +573,7 @@ async def terminal_websocket(
         close_reason = "SSH authentication failed"
         try:
             await websocket.send_text(
-                "\r\n[NexusOps] SSH authentication failed. Verify username and saved credentials.\r\n"
+                "\r\n[INFRABLE] SSH authentication failed. Verify username and saved credentials.\r\n"
             )
         except Exception:
             pass
@@ -581,7 +581,7 @@ async def terminal_websocket(
         final_status = "failed"
         close_reason = "SSH connection failed"
         try:
-            await websocket.send_text("\r\n[NexusOps] SSH connection failed.\r\n")
+            await websocket.send_text("\r\n[INFRABLE] SSH connection failed.\r\n")
         except Exception:
             pass
     finally:

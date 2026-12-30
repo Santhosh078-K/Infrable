@@ -1,8 +1,8 @@
-# NEXUSOPS — Centralized IT Infrastructure Automation Platform
+# INFRABLE — Centralized IT Infrastructure Automation Platform
 
 > **One Interface. Every Server. Complete Control.**
 
-NEXUSOPS is a self-hosted web-based Ansible management platform built with **React + TypeScript + Tailwind CSS** on the frontend and **FastAPI + SQLAlchemy 2.0 + SQLite** on the backend, integrating with an existing Ubuntu Ansible control node.
+INFRABLE is a self-hosted web-based Ansible management platform built with **React + TypeScript + Tailwind CSS** on the frontend and **FastAPI + SQLAlchemy 2.0 + SQLite** on the backend, integrating with an existing Ubuntu Ansible control node.
 
 ---
 
@@ -28,7 +28,7 @@ NEXUSOPS is a self-hosted web-based Ansible management platform built with **Rea
 ### 1. Backend Setup
 
 ```bash
-cd nexusops/backend
+cd infrable/backend
 
 # Create and activate virtual environment
 python3 -m venv .venv
@@ -52,7 +52,7 @@ The backend API will be available at `http://localhost:8001` (API docs at `http:
 ### 2. Frontend Setup
 
 ```bash
-cd nexusops/frontend
+cd infrable/frontend
 
 # Install dependencies
 npm install
@@ -69,7 +69,7 @@ The web UI will be available at `http://localhost:5173`, proxying `/api` and `/w
 
 ## Administrator Bootstrap
 
-On first startup (when no users exist), NEXUSOPS creates the initial `admin` account using `NEXUSOPS_BOOTSTRAP_ADMIN_PASSWORD` from the environment, or generates a one-time random bootstrap password if unset. No static default password is used.
+On first startup (when no users exist), INFRABLE creates the initial `admin` account using `INFRABLE_BOOTSTRAP_ADMIN_PASSWORD` from the environment, or generates a one-time random bootstrap password if unset. No static default password is used.
 
 > **Important:** Set a strong `SECRET_KEY` (>= 32 random chars) and `APP_ENV=production` in `backend/.env` before deploying to a production LAN.
 
@@ -88,14 +88,14 @@ The API persists queued playbook, software deployment, and connectivity jobs; th
 ### Backend Tests
 
 ```bash
-cd nexusops/backend
+cd infrable/backend
 .venv/bin/pytest -v
 ```
 
 ### Frontend Type-Check & Production Build
 
 ```bash
-cd nexusops/frontend
+cd infrable/frontend
 npm run typecheck
 npm run build
 ```
@@ -112,7 +112,7 @@ npm run build
 
 ## Troubleshooting
 
-- **`[Errno 98] Address already in use` on port 8000:** `portainer` or another service occupies port `8000`; NexusOps expects port **`8001`** (`vite.config.ts` proxies to `127.0.0.1:8001`, and `frontend/package.json` `npm run dev` starts Uvicorn on `8001`).
+- **`[Errno 98] Address already in use` on port 8000:** `portainer` or another service occupies port `8000`; INFRABLE expects port **`8001`** (`vite.config.ts` proxies to `127.0.0.1:8001`, and `frontend/package.json` `npm run dev` starts Uvicorn on `8001`).
 - **VNC returns `409 Conflict` mentioning an inactive host:** The VNC profile's linked SSH tunnel profile points to a deactivated inventory host. Repoint it to an active host's SSH profile or reactivate the host.
 - **External AI provider rejected (`403`):** External cloud providers are disabled by policy. Set `ALLOW_EXTERNAL_AI_PROVIDERS=true` in `backend/.env` only if your organization approves sending redacted context to external APIs.
 
@@ -120,10 +120,10 @@ npm run build
 
 ## Phase 8: Autonomous Operations Engine
 
-**Core loop:** `AI recommends -> NexusOps validates & authorizes -> Ansible executes -> Zabbix verifies`
+**Core loop:** `AI recommends -> INFRABLE validates & authorizes -> Ansible executes -> Zabbix verifies`
 
 - **Database & Migration:** `c9e5f6a7b808` (`incidents`, `incident_events`, `incident_investigations`, `remediation_recommendations`, `remediation_approvals`, `remediation_executions`, `recovery_verifications`).
-- **Webhook Authentication:** Set `ZABBIX_WEBHOOK_SECRET` in `backend/.env` and send it via the `X-NexusOps-Webhook-Secret` header to `POST /api/autonomous-ops/webhooks/zabbix`.
+- **Webhook Authentication:** Set `ZABBIX_WEBHOOK_SECRET` in `backend/.env` and send it via the `X-INFRABLE-Webhook-Secret` header to `POST /api/autonomous-ops/webhooks/zabbix`.
 - **Example Disk-Space Incident Workflow:**
   1. Zabbix alerts `Linux disk usage above 95%` on `prod-linux-01` -> `ingest_zabbix_alert()` creates/correlates `INC-XXXXXXXX` (`DETECTED`).
   2. `POST /api/autonomous-ops/incidents/{id}/investigate` gathers real inventory, connectivity, job, deployment, and Zabbix facts, then queries the configured AI provider (`INVESTIGATING`, clearly flagging `incomplete` if evidence/provider is unavailable).
@@ -183,7 +183,7 @@ cp nexusops_backup.db nexusops/backend/data/nexusops.db
 - Managed machines do not require internet access. Packages are downloaded from `SOFTWARE_REPO_URL` over the private LAN, verified against their stored **SHA-256** checksum before installation, and temporary installer files are cleaned up after execution.
 
 ### 5. Security & Troubleshooting
-- Uploaded executables are never executed on the NexusOps control node.
+- Uploaded executables are never executed on the INFRABLE control node.
 - Path traversal, symlink escapes, and unapproved EXE silent arguments are blocked at the API layer.
 - If a deployment fails on specific hosts, use **Retry Failed** in the **Deployment Job Centre** to re-run only the failed hosts.
 

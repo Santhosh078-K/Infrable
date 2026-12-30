@@ -1,1 +1,1 @@
-"""NexusOps AI Command Center service package."""
+"""INFRABLE AI Command Center service package."""

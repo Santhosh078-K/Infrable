@@ -520,7 +520,7 @@ def test_real_ws_terminal_io_ticket_replay_and_origin(real_ssh_env):
         headers={"origin": "http://localhost:5173"},
     ) as ws:
         banner = ws.receive_text()
-        assert "[NexusOps] Connected to p21-linux-disposable" in banner
+        assert "[INFRABLE] Connected to p21-linux-disposable" in banner
 
         ws.send_text(json.dumps({"resize": {"cols": 100, "rows": 30}}))
         ws.send_text("P21_SHELL_OK\n")

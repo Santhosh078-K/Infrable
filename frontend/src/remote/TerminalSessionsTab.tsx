@@ -228,7 +228,7 @@ function SingleTerminalPane({
       cleanupSocket();
       onStatusChange(tab.id, { status: "connecting", lastError: null, startedAtMs: Date.now() });
       term.writeln(
-        `\r\n\x1b[36m[NexusOps] Connecting to ${tab.sshUsername}@${tab.hostname}:${tab.sshPort}...\x1b[0m`
+        `\r\n\x1b[36m[INFRABLE] Connecting to ${tab.sshUsername}@${tab.hostname}:${tab.sshPort}...\x1b[0m`
       );
 
       try {
@@ -273,7 +273,7 @@ function SingleTerminalPane({
         ws.onmessage = (ev) => {
           const text = typeof ev.data === "string" ? ev.data : "";
           term.write(text);
-          if (text.includes("[NexusOps] Connected to ")) {
+          if (text.includes("[INFRABLE] Connected to ")) {
             onStatusChange(tab.id, {
               status: "connected",
               lastError: null,
@@ -288,9 +288,9 @@ function SingleTerminalPane({
             });
             term.focus();
           } else if (
-            text.includes("[NexusOps Security]") ||
-            text.includes("[NexusOps] SSH authentication failed") ||
-            text.includes("[NexusOps] SSH connection failed")
+            text.includes("[INFRABLE Security]") ||
+            text.includes("[INFRABLE] SSH authentication failed") ||
+            text.includes("[INFRABLE] SSH connection failed")
           ) {
             onStatusChange(tab.id, { status: "error", lastError: text.trim() });
           }
@@ -314,7 +314,7 @@ function SingleTerminalPane({
           sessionUuidRef.current = null;
           if (mountedRef.current) {
             onStatusChange(tab.id, { status: "disconnected" });
-            term.writeln("\r\n\x1b[33m[NexusOps] Session closed.\x1b[0m");
+            term.writeln("\r\n\x1b[33m[INFRABLE] Session closed.\x1b[0m");
           }
         };
       } catch (err: any) {

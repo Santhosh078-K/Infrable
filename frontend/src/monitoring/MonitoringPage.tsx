@@ -271,7 +271,7 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
                         runAction(`ack-${p.id}`, async () => {
                           await apiFetch(`/api/zabbix/problems/${p.id}/acknowledge`, {
                             method: "POST",
-                            body: JSON.stringify({ message: "Acknowledged via NexusOps" }),
+                            body: JSON.stringify({ message: "Acknowledged via INFRABLE" }),
                           });
                           pushToast("Problem acknowledged", "success");
                           await loadAll();
@@ -381,7 +381,7 @@ export function MonitoringPage({ user }: MonitoringPageProps) {
       <ConfirmDialog
         open={disconnectOpen}
         title="Disconnect Zabbix?"
-        message="Remove the stored Zabbix server URL and encrypted API token from NexusOps?"
+        message="Remove the stored Zabbix server URL and encrypted API token from INFRABLE?"
         confirmLabel="Disconnect"
         danger
         onCancel={() => setDisconnectOpen(false)}

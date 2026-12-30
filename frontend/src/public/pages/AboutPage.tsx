@@ -6,9 +6,9 @@ export function AboutPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-8">
       <div className="space-y-3">
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-nx-text">About NexusOps</h1>
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-nx-text">About INFRABLE</h1>
         <p className="text-sm sm:text-base text-nx-secondary leading-relaxed">
-          NexusOps is an open-source, self-hosted IT infrastructure automation platform built to
+          INFRABLE is an open-source, self-hosted IT infrastructure automation platform built to
           give system administrators a single interface for managing Windows and Linux fleets with
           Ansible Core, secure remote access, software deployment, scheduling, monitoring, and
           audit reporting.

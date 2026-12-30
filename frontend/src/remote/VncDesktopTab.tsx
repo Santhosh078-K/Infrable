@@ -1081,7 +1081,7 @@ export function VncDesktopTab({
             {encryptionMode === "ssh_tunnel" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg bg-emerald-500/5 border border-emerald-500/25">
                 <div className="sm:col-span-2 text-[11px] text-emerald-800 dark:text-emerald-200">
-                  For localhost-only VNC servers (like Kali TigerVNC <code className="font-mono">:1</code> on <code className="font-mono">127.0.0.1:5901</code>), pick a pinned SSH profile below and NexusOps will establish and clean up the SSH tunnel automatically for <code className="font-mono">guacd</code>.
+                  For localhost-only VNC servers (like Kali TigerVNC <code className="font-mono">:1</code> on <code className="font-mono">127.0.0.1:5901</code>), pick a pinned SSH profile below and INFRABLE will establish and clean up the SSH tunnel automatically for <code className="font-mono">guacd</code>.
                 </div>
                 <div>
                   <label className="block text-nx-secondary mb-1 font-medium">SSH Tunnel Profile</label>
@@ -1125,7 +1125,7 @@ export function VncDesktopTab({
             )}
             {encryptionMode === "tls_required" && (
               <div className="p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-200 text-[11px]">
-                Connections fail closed unless <code className="font-mono">GUACAMOLE_VNC_TLS_SUPPORTED=true</code> is verified on your <code className="font-mono">guacd</code> build. NexusOps never silently downgrades to plaintext.
+                Connections fail closed unless <code className="font-mono">GUACAMOLE_VNC_TLS_SUPPORTED=true</code> is verified on your <code className="font-mono">guacd</code> build. INFRABLE never silently downgrades to plaintext.
               </div>
             )}
 

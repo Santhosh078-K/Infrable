@@ -1,4 +1,4 @@
-# NEXUSOPS Security Architecture & Remediation Report (Phase 2.1)
+# INFRABLE Security Architecture & Remediation Report (Phase 2.1)
 
 ## Identified Vulnerabilities & Implemented Fixes
 

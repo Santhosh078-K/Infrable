@@ -207,7 +207,7 @@ async def stop_active_tunnel_async(tunnel_id: str) -> Optional[dict]:
                 if inspect.isawaitable(res):
                     await res
             except Exception as exc:
-                logging.getLogger("nexusops.terminal").warning(
+                logging.getLogger("infrable.terminal").warning(
                     "Failed closing SSH tunnel %s resource '%s': %s",
                     tunnel_id,
                     resource_key,

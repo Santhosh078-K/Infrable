@@ -147,7 +147,7 @@ export function App() {
   if (checkingAuth && (isAppRoute || pathname === "/login")) {
     return (
       <div className="nexus-app-canvas min-h-screen flex items-center justify-center text-nx-muted text-sm">
-        Initializing NEXUSOPS...
+        Initializing INFRABLE...
       </div>
     );
   }

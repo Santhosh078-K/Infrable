@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "NEXUSOPS"
+    APP_NAME: str = "INFRABLE"
     APP_ENV: str = "development"
     SECRET_KEY: str = ""
     CREDENTIAL_ENCRYPTION_KEY: str = ""

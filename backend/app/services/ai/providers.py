@@ -20,7 +20,7 @@ def get_provider_api_key(provider: AIProvider) -> Optional[str]:
 
 
 def _sanitize_messages(messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
-    """Redact secrets from every message before leaving NexusOps."""
+    """Redact secrets from every message before leaving INFRABLE."""
     sanitized: List[Dict[str, str]] = []
     for msg in messages:
         sanitized.append(

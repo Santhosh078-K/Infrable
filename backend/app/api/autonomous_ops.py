@@ -418,7 +418,7 @@ def export_incident_csv_endpoint(db: Session = Depends(get_db), _: User = Depend
     return Response(
         content=export_incidents_csv(db),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="nexusops_incidents.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="infrable_incidents.csv"'},
     )
 
 
@@ -427,5 +427,5 @@ def export_incident_pdf_endpoint(db: Session = Depends(get_db), _: User = Depend
     return Response(
         content=export_incidents_pdf(db),
         media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="nexusops_incidents.pdf"'},
+        headers={"Content-Disposition": 'attachment; filename="infrable_incidents.pdf"'},
     )

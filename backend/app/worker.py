@@ -15,7 +15,7 @@ from app.workers.deployment_worker import recover_stale_deployments, run_deploym
 from app.workers.playbook_worker import recover_stale_playbook_jobs, resolve_target_hosts, run_playbook_job_async
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("nexusops.worker")
+logger = logging.getLogger("infrable.worker")
 
 
 def _next_work() -> tuple[str, int] | None:

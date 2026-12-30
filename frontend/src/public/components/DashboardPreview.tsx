@@ -75,7 +75,7 @@ export function DashboardPreview({ compact = false }: DashboardPreviewProps) {
             <span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
             <span className="ml-2 text-[10px] font-medium text-nx-muted hidden sm:inline">
-              NexusOps Console Preview
+              INFRABLE Console Preview
             </span>
           </div>
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-400/25 text-[10px] font-medium text-sky-700 dark:text-sky-300">

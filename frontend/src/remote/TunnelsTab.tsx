@@ -32,11 +32,11 @@ interface TunnelsTabProps {
 
 const TUNNEL_HELP: Record<"local" | "remote" | "dynamic", string> = {
   local:
-    "Forwards a loopback port on the NexusOps control node through SSH to a destination reachable from the remote host (ssh -L).",
+    "Forwards a loopback port on the INFRABLE control node through SSH to a destination reachable from the remote host (ssh -L).",
   remote:
     "Listens on a loopback port on the remote SSH host and forwards traffic back to a destination reachable from the control node (ssh -R).",
   dynamic:
-    "Starts a loopback SOCKS5 proxy on the NexusOps control node that routes client connections through the SSH host (ssh -D).",
+    "Starts a loopback SOCKS5 proxy on the INFRABLE control node that routes client connections through the SSH host (ssh -D).",
 };
 
 export function TunnelsTab({

@@ -8,7 +8,7 @@ export function DocumentationPage() {
       <div className="space-y-3">
         <h1 className="text-3xl sm:text-4xl font-extrabold text-nx-text">Documentation</h1>
         <p className="text-sm sm:text-base text-nx-muted">
-          Quick-start commands and deployment references for running NexusOps on your Ubuntu
+          Quick-start commands and deployment references for running INFRABLE on your Ubuntu
           Ansible control node.
         </p>
       </div>
@@ -18,7 +18,7 @@ export function DocumentationPage() {
           <Terminal size={18} className="text-sky-700 dark:text-sky-400" /> 1. Local Backend Setup
         </h2>
         <pre className="p-4 rounded-xl bg-nx-code border border-nx text-xs font-mono text-nx-code-text overflow-x-auto leading-relaxed">
-{`cd nexusops/backend
+{`cd infrable/backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -33,7 +33,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8001`}
           <Server size={18} className="text-cyan-700 dark:text-cyan-400" /> 2. Frontend Setup
         </h2>
         <pre className="p-4 rounded-xl bg-nx-code border border-nx text-xs font-mono text-nx-code-text overflow-x-auto leading-relaxed">
-{`cd nexusops/frontend
+{`cd infrable/frontend
 npm install
 npm run dev      # Starts FastAPI (:8001) + Vite (:5173) together
 npm run typecheck # TypeScript strict check

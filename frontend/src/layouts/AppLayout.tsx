@@ -238,7 +238,7 @@ export function AppLayout({
       {
         id: "logout",
         label: "Sign Out",
-        description: "End the current NexusOps session",
+        description: "End the current INFRABLE session",
         group: "Account",
         icon: LogOut,
         action: onLogout,

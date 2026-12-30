@@ -355,7 +355,7 @@ async def investigate_incident(
         hypotheses.append(f"Potential {incident.category} degradation on {incident.hostname}; manual or Zabbix metric inspection required.")
     else:
         prompt = redact_secrets(
-            "You are a NexusOps SRE investigator. Distinguish CONFIRMED FACTS from HYPOTHESES. "
+            "You are an INFRABLE SRE investigator. Distinguish CONFIRMED FACTS from HYPOTHESES. "
             "Never fabricate logs or metrics. If evidence is insufficient, say so clearly.\n"
             f"Incident: {incident.title} (host={incident.hostname}, category={incident.category}, severity={incident.severity})\n"
             f"Evidence JSON: {json.dumps(evidence)[:3000]}\n"
@@ -803,7 +803,7 @@ def export_incidents_pdf(db: Session) -> bytes:
     doc = SimpleDocTemplate(buf, pagesize=A4, topMargin=18 * mm, bottomMargin=16 * mm, leftMargin=14 * mm, rightMargin=14 * mm)
     styles = getSampleStyleSheet()
     elements: List[Any] = [
-        Paragraph("NEXUSOPS — Autonomous Operations Incident Report", styles["Title"]),
+        Paragraph("INFRABLE — Autonomous Operations Incident Report", styles["Title"]),
         Spacer(1, 4 * mm),
     ]
     rows = [["Key", "Host", "Title", "Severity", "Status", "Resolution (s)"]]

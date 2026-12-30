@@ -101,7 +101,7 @@ def select_plan_and_tools(
     tool_names = [t for t, _ in proposed]
     steps = [
         f"1. Understand request ({slash_cmd or 'general query'}) as {agent.name if agent else 'SysAdmin Agent'}.",
-        f"2. Gather live NexusOps evidence via: {', '.join(tool_names) if tool_names else 'no external tools required'}.",
+        f"2. Gather live INFRABLE evidence via: {', '.join(tool_names) if tool_names else 'no external tools required'}.",
         "3. Redact all sensitive values before calling the configured AI provider.",
         "4. Stream an evidence-backed response with safe recommendations (no auto-execution).",
     ]
@@ -118,7 +118,7 @@ def build_system_prompt(
 ) -> str:
     """Assemble role-filtered agent instructions, authorized skills, host context, and tool evidence."""
     parts: List[str] = [
-        "You are operating inside the NexusOps AI Command Center.",
+        "You are operating inside the INFRABLE AI Command Center.",
         "Always ground answers in the provided live tool evidence. Never invent host metrics, passwords, or execution results.",
         "Never claim a command or playbook has been executed unless a tool result explicitly confirms it.",
     ]

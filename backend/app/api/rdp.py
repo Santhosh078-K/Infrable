@@ -512,7 +512,7 @@ async def connect_rdp_profile(
     if prof.domain:
         params["domain"] = prof.domain
     if prof.file_transfer_enabled:
-        params["drive-name"] = "NexusOps"
+        params["drive-name"] = "INFRABLE"
         params["drive-path"] = f"/drive/user-{admin.id}"
 
     if prof.encrypted_password:
@@ -527,7 +527,7 @@ async def connect_rdp_profile(
             )
 
     session_uuid = str(uuid.uuid4())
-    conn_name = f"nexusops-{prof.id}-{session_uuid[:8]}"
+    conn_name = f"infrable-{prof.id}-{session_uuid[:8]}"
 
     try:
         guac = await create_guacamole_rdp_session(

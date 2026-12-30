@@ -119,7 +119,7 @@ def export_executions_csv(
     return StreamingResponse(
         gen,
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="nexusops_executions.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="infrable_executions.csv"'},
     )
 
 
@@ -156,7 +156,7 @@ def export_summary_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="nexusops_executions_summary.pdf"'},
+        headers={"Content-Disposition": 'attachment; filename="infrable_executions_summary.pdf"'},
     )
 
 
@@ -177,5 +177,5 @@ def export_single_execution_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="nexusops_execution_{execution_id}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="infrable_execution_{execution_id}.pdf"'},
     )

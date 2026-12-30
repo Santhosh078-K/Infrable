@@ -1,7 +1,7 @@
 services:
   guacd:
     image: guacamole/guacd:1.5.5
-    container_name: nexusops-guacd
+    container_name: infrable-guacd
     restart: unless-stopped
     volumes:
       # Optional persistent drive mapping for RDP file transfer (/drive/user-<id>)
@@ -10,7 +10,7 @@ services:
       # Allow guacd to reach host-bound backend SSH tunnels cleanly on fresh installs
       - "host.docker.internal:host-gateway"
     networks:
-      - nexusops_rdp_net
+      - infrable_rdp_net
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 4822 || exit 1"]
       interval: 15s
@@ -21,7 +21,7 @@ services:
 
   guacamole:
     image: guacamole/guacamole:1.5.5
-    container_name: nexusops-guacamole
+    container_name: infrable-guacamole
     restart: unless-stopped
     depends_on:
       guacd:
@@ -46,7 +46,7 @@ services:
     ports:
       - "${GUACAMOLE_BIND_HOST:-127.0.0.1}:${GUACAMOLE_PORT:-8088}:8080"
     networks:
-      - nexusops_rdp_net
+      - infrable_rdp_net
     healthcheck:
       test:
         [
@@ -58,5 +58,5 @@ services:
       retries: 5
 
 networks:
-  nexusops_rdp_net:
+  infrable_rdp_net:
     driver: bridge

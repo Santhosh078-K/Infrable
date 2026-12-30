@@ -201,7 +201,7 @@ export function DashboardShowcase() {
               </span>
             </div>
             <div className="rounded-xl bg-nx-subtle border border-nx p-4 font-mono text-xs space-y-1.5 text-nx-secondary">
-              <div className="text-sky-700 dark:text-sky-400">[NexusOps] Connected to web-prod-01 (10.0.1.11:22) as opsuser.</div>
+              <div className="text-sky-700 dark:text-sky-400">[INFRABLE] Connected to web-prod-01 (10.0.1.11:22) as opsuser.</div>
               <div className="text-emerald-700 dark:text-emerald-400">[Security] Host key SHA-256 fingerprint verified and pinned.</div>
               <div>
                 <span className="text-emerald-700 dark:text-emerald-400">opsuser@web-prod-01</span>:<span className="text-sky-700 dark:text-sky-400">~</span>$ uptime

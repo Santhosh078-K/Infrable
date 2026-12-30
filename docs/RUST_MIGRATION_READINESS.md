@@ -1,4 +1,4 @@
-# NexusOps — Rust Migration-Readiness Report
+# INFRABLE — Rust Migration-Readiness Report
 
 ## 1. Current Python/FastAPI Remote Access Architecture
 - **REST & WebSocket:** FastAPI (`app/api/terminal.py`)

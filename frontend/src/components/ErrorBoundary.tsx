@@ -23,7 +23,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error) {
-    console.error("NexusOps UI ErrorBoundary caught error:", error);
+    console.error("INFRABLE UI ErrorBoundary caught error:", error);
   }
 
   render() {

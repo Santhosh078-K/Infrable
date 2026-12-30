@@ -231,8 +231,8 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
           </button>
         ) : (
           <div className="flex items-center gap-2 text-xs font-semibold text-nx-text">
-            <Server size={15} className="text-sky-600 dark:text-sky-400" />
-            <span>NEXUSOPS</span>
+            <img src="/infrable-logo.jpg" alt="INFRABLE" className="h-6 w-6 rounded-md object-cover" />
+            <span>INFRABLE</span>
           </div>
         )}
 
@@ -310,7 +310,7 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
                   Welcome back
                 </h2>
                 <p className="text-xs text-nx-muted">
-                  Sign in with your NexusOps account to manage infrastructure.
+                  Sign in with your INFRABLE account to manage infrastructure.
                 </p>
               </div>
 
@@ -399,7 +399,7 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
                 {showResetHelp && (
                   <div className="nx-badge-info p-2.5 rounded-xl border text-[11px] leading-relaxed">
                     Self-service password reset is not enabled on this backend. Contact your
-                    NexusOps administrator to reset your account credentials.
+                    INFRABLE administrator to reset your account credentials.
                   </div>
                 )}
 

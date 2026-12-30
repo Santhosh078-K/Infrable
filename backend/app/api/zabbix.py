@@ -40,7 +40,7 @@ class HostMapIn(BaseModel):
 
 
 class AcknowledgeIn(BaseModel):
-    message: str = Field(default="Acknowledged via NexusOps", min_length=1, max_length=255)
+    message: str = Field(default="Acknowledged via INFRABLE", min_length=1, max_length=255)
 
 
 class RemediateIn(BaseModel):

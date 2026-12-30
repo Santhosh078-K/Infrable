@@ -4,7 +4,7 @@ import secrets
 
 from sqlalchemy.orm import Session
 
-logger = logging.getLogger("nexusops.bootstrap")
+logger = logging.getLogger("infrable.bootstrap")
 
 from app.core.security import get_password_hash
 from app.models.models import InventoryGroup, User
@@ -31,7 +31,7 @@ def init_db(db: Session) -> None:
         if bootstrap_pw:
             admin = User(
                 username="admin",
-                email="admin@nexusops.local",
+                email="admin@infrable.local",
                 password_hash=get_password_hash(bootstrap_pw),
                 role="administrator",
                 is_active=True,
