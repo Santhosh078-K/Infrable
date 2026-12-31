@@ -102,24 +102,18 @@ const SIDEBAR_GROUPS: { label: string; ids: NavSection[] }[] = [
 function NexusLogo({ collapsed }: { collapsed?: boolean }) {
   return (
     <div className="flex items-center gap-3 min-w-0">
-      <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 via-blue-600 to-violet-600 flex items-center justify-center shadow-md shrink-0">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M4.5 18.5V6.5C4.5 5.4 5.8 4.9 6.6 5.6L17.4 18.4C18.2 19.1 19.5 18.6 19.5 17.5V5.5"
-            stroke="white"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
+      <img
+        src="/infrable-logo.jpg"
+        alt="INFRABLE"
+        className="h-9 w-9 rounded-xl object-cover shadow-md shrink-0"
+      />
       {!collapsed && (
         <div className="min-w-0">
           <div className="text-[17px] font-bold tracking-tight text-nx-text leading-tight truncate">
-            Nexus<span className="text-sky-600 dark:text-sky-400">Ops</span>
+            INFRA<span className="text-sky-600 dark:text-sky-400">BLE</span>
           </div>
           <div className="text-[10px] text-nx-muted leading-tight truncate">
-            Infrastructure Operations
+            Infrastructure, Simplified.
           </div>
         </div>
       )}

@@ -28,26 +28,12 @@ interface LoginPageProps {
 
 function NexusMark({ size = 40 }: { size?: number }) {
   return (
-    <div
+    <img
+      src="/infrable-logo.jpg"
+      alt="INFRABLE"
       style={{ width: size, height: size }}
-      className="rounded-2xl bg-gradient-to-br from-sky-500 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shrink-0"
-    >
-      <svg
-        width={Math.round(size * 0.56)}
-        height={Math.round(size * 0.56)}
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M4.5 18.5V6.5C4.5 5.4 5.8 4.9 6.6 5.6L17.4 18.4C18.2 19.1 19.5 18.6 19.5 17.5V5.5"
-          stroke="white"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </div>
+      className="rounded-2xl object-cover shadow-lg shrink-0"
+    />
   );
 }
 
