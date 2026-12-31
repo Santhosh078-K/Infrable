@@ -102,11 +102,9 @@ const SIDEBAR_GROUPS: { label: string; ids: NavSection[] }[] = [
 function NexusLogo({ collapsed }: { collapsed?: boolean }) {
   return (
     <div className="flex items-center gap-3 min-w-0">
-      <img
-        src="/infrable-logo.jpg"
-        alt="INFRABLE"
-        className="h-9 w-9 rounded-xl object-cover shadow-md shrink-0"
-      />
+      <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 via-blue-600 to-violet-600 flex items-center justify-center shadow-md shrink-0 text-white font-bold text-base">
+        I
+      </div>
       {!collapsed && (
         <div className="min-w-0">
           <div className="text-[17px] font-bold tracking-tight text-nx-text leading-tight truncate">

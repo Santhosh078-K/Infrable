@@ -88,11 +88,9 @@ export function DashboardPreview({ compact = false }: DashboardPreviewProps) {
           {/* Realistic Sidebar */}
           <aside className="hidden sm:flex w-36 md:w-40 shrink-0 flex-col border-r border-nx bg-nx-subtle p-2.5 space-y-3">
             <div className="flex items-center gap-2 px-1.5 pt-0.5">
-              <img
-                src="/infrable-logo.jpg"
-                alt="INFRABLE"
-                className="h-6 w-6 rounded-md object-cover shrink-0"
-              />
+              <div className="h-6 w-6 rounded-md bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white shrink-0">
+                <ShieldCheck size={13} />
+              </div>
               <span className="text-xs font-bold text-nx-text truncate">
                 INFRA<span className="text-sky-700 dark:text-sky-400">BLE</span>
               </span>

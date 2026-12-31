@@ -210,7 +210,7 @@ def test_host_connectivity(host: InventoryHost) -> Dict[str, Any]:
             return {
                 "status": "online",
                 "error_type": None,
-                "message": f"{module} succeeded in {latency_ms} ms.",
+                "message": f"Ansible ({host.connection_type.upper()}) check succeeded in {latency_ms} ms.",
                 "latency_ms": latency_ms,
                 "checked_at": now,
                 "os_name": os_name,
@@ -238,3 +238,159 @@ def test_host_connectivity(host: InventoryHost) -> Dict[str, Any]:
             "os_version": None,
             "facts": None,
         }
+
+
+# ---------------------------------------------------------------------------
+# High-performance native ICMP ping, concurrency, and TTL cache
+# ---------------------------------------------------------------------------
+
+import platform
+import subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import List
+
+_RTT_RE = re.compile(r"time[=<]\s*([\d.]+)\s*ms", re.IGNORECASE)
+_CONNECTIVITY_CACHE: Dict[Tuple[int, str], Tuple[float, Dict[str, Any]]] = {}
+_CACHE_SUCCESS_TTL_SEC = 12.0
+_CACHE_FAILURE_TTL_SEC = 4.0
+
+
+def ping_host_icmp(target: str, timeout_sec: float = 1.5) -> Dict[str, Any]:
+    """Execute a single-packet native ICMP ping and parse actual packet RTT."""
+    if not target or any(c in target for c in ("\n", "\r", " ", "\t", ";", "&", "|", "$", "`")):
+        raise ValueError("Invalid ping target.")
+    try:
+        ipaddress.ip_address(target)
+    except ValueError:
+        if not HOSTNAME_RE.match(target):
+            raise ValueError("Invalid IP address or DNS hostname.")
+
+    is_windows = platform.system().lower() == "windows"
+    if is_windows:
+        cmd = ["ping", "-n", "1", "-w", str(max(200, int(timeout_sec * 1000))), target]
+    else:
+        cmd = ["ping", "-c", "1", "-W", str(max(1, int(round(timeout_sec)))), target]
+
+    started = time.monotonic()
+    now = datetime.now(timezone.utc)
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(timeout_sec + 1.0, 2.5),
+            shell=False,
+        )
+        exec_ms = int((time.monotonic() - started) * 1000)
+        output = f"{proc.stdout}\n{proc.stderr}".strip()
+        lower = output.lower()
+
+        if proc.returncode == 0:
+            m = _RTT_RE.search(output)
+            rtt_ms = int(round(float(m.group(1)))) if m else exec_ms
+            return {
+                "status": "online",
+                "check_type": "icmp",
+                "error_type": None,
+                "message": f"ICMP ping succeeded (RTT {rtt_ms} ms, total {exec_ms} ms).",
+                "latency_ms": rtt_ms,
+                "execution_ms": exec_ms,
+                "checked_at": now,
+                "from_cache": False,
+            }
+
+        if any(k in lower for k in ["name or service not known", "temporary failure in name resolution", "could not find host", "unknown host"]):
+            err_type = "dns_failure"
+            msg = f"DNS resolution failed for '{target}'."
+        elif "operation not permitted" in lower or "permission denied" in lower:
+            err_type = "permission_error"
+            msg = "ICMP ping permission denied on control node."
+        elif "100% packet loss" in lower or "timed out" in lower or "0 received" in lower:
+            err_type = "timeout"
+            msg = f"ICMP ping timed out after {timeout_sec}s."
+        else:
+            err_type = "unreachable"
+            msg = output[:250] or f"ICMP ping failed (exit {proc.returncode})."
+
+        return {
+            "status": "offline",
+            "check_type": "icmp",
+            "error_type": err_type,
+            "message": msg,
+            "latency_ms": None,
+            "execution_ms": exec_ms,
+            "checked_at": now,
+            "from_cache": False,
+        }
+    except subprocess.TimeoutExpired:
+        exec_ms = int((time.monotonic() - started) * 1000)
+        return {
+            "status": "offline",
+            "check_type": "icmp",
+            "error_type": "timeout",
+            "message": f"ICMP ping timed out after {timeout_sec}s.",
+            "latency_ms": None,
+            "execution_ms": exec_ms,
+            "checked_at": now,
+            "from_cache": False,
+        }
+
+
+def get_cached_or_test_host(
+    host: InventoryHost,
+    check_type: str = "ansible",
+    force_refresh: bool = False,
+    timeout_sec: float = 1.5,
+) -> Dict[str, Any]:
+    """Run connectivity check with lightweight TTL caching."""
+    cache_key = (host.id, check_type)
+    now_mono = time.monotonic()
+    if not force_refresh and cache_key in _CONNECTIVITY_CACHE:
+        expires_at, cached = _CONNECTIVITY_CACHE[cache_key]
+        if now_mono < expires_at:
+            return {**cached, "from_cache": True}
+
+    if check_type == "icmp":
+        res = ping_host_icmp(host.ip_address, timeout_sec=timeout_sec)
+    else:
+        res = test_host_connectivity(host)
+        res.setdefault("check_type", check_type)
+        res.setdefault("from_cache", False)
+
+    ttl = _CACHE_SUCCESS_TTL_SEC if res.get("status") == "online" else _CACHE_FAILURE_TTL_SEC
+    _CONNECTIVITY_CACHE[cache_key] = (now_mono + ttl, res)
+    return res
+
+
+def test_hosts_concurrently(
+    hosts: List[InventoryHost],
+    check_type: str = "icmp",
+    max_concurrency: int = 10,
+    timeout_sec: float = 1.5,
+    force_refresh: bool = False,
+) -> Dict[int, Dict[str, Any]]:
+    """Concurrently test multiple hosts with bounded worker pool."""
+    if not hosts:
+        return {}
+    workers = max(1, min(max_concurrency, len(hosts)))
+    results: Dict[int, Dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        future_map = {
+            pool.submit(get_cached_or_test_host, h, check_type, force_refresh, timeout_sec): h.id
+            for h in hosts
+        }
+        for fut in as_completed(future_map):
+            hid = future_map[fut]
+            try:
+                results[hid] = fut.result()
+            except Exception as exc:
+                results[hid] = {
+                    "status": "offline",
+                    "check_type": check_type,
+                    "error_type": "execution_error",
+                    "message": str(exc)[:250],
+                    "latency_ms": None,
+                    "checked_at": datetime.now(timezone.utc),
+                    "from_cache": False,
+                }
+    return results

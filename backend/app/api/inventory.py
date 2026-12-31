@@ -42,7 +42,7 @@ from app.schemas.inventory import (
     ParsedGroupPreview,
     ParsedHostPreview,
 )
-from app.services.connectivity import test_host_connectivity
+from app.services.connectivity import get_cached_or_test_host, test_host_connectivity
 from app.services.inventory_importer import load_ini_content, parse_ansible_ini, sanitize_vars
 from app.workers.connectivity_worker import enqueue_connectivity_job
 
@@ -285,6 +285,8 @@ def get_host_detail(
 @router.post("/hosts/{host_id}/test-connectivity", response_model=ConnectivityTestResponse)
 def run_connectivity_test(
     host_id: int,
+    check_type: str = Query("ansible", pattern="^(icmp|ansible|ssh|winrm)$"),
+    force_refresh: bool = Query(False),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_operator),
 ):
@@ -297,7 +299,7 @@ def run_connectivity_test(
     if not host:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Host not found")
 
-    result = test_host_connectivity(host)
+    result = get_cached_or_test_host(host, check_type=check_type, force_refresh=force_refresh)
 
     host.status = result["status"]
     host.last_checked = result["checked_at"]

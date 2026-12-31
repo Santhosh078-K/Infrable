@@ -149,6 +149,38 @@ export async function fetchHostDetail(hostId: number): Promise<HostDetail> {
   return request<HostDetail>(`/api/inventory/hosts/${hostId}`);
 }
 
+export interface HostPayload {
+  hostname: string;
+  ip_address: string;
+  connection_type: "ssh" | "winrm";
+  ansible_port?: number | null;
+  ansible_user?: string | null;
+  operating_system?: string | null;
+  os_version?: string | null;
+  group_id?: number | null;
+  description?: string | null;
+}
+
+export async function createHost(payload: HostPayload): Promise<HostListResponse["items"][number]> {
+  return request<HostListResponse["items"][number]>("/api/inventory/hosts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateHost(hostId: number, payload: Partial<HostPayload>): Promise<HostListResponse["items"][number]> {
+  return request<HostListResponse["items"][number]>(`/api/inventory/hosts/${hostId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteHost(hostId: number): Promise<void> {
+  await request<void>(`/api/inventory/hosts/${hostId}?confirm=true`, {
+    method: "DELETE",
+  });
+}
+
 export async function testHostConnectivity(hostId: number): Promise<ConnectivityTestResponse> {
   return request<ConnectivityTestResponse>(`/api/inventory/hosts/${hostId}/test-connectivity`, {
     method: "POST",

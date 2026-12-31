@@ -22,6 +22,10 @@ import {
 import type { InventoryGroup, InventoryHost, InventorySummary } from "../types";
 import { HostDetailView } from "./HostDetailView";
 import { ImportInventoryModal } from "./ImportInventoryModal";
+import { HostFormModal } from "./HostFormModal";
+import { deleteHost } from "../services/api";
+import { TechnologyLogo } from "../components/common/TechnologyLogo";
+import { resolveOsTechnology } from "../config/technology-logos";
 
 interface InventoryPageProps {
   initialSearch?: string;
@@ -54,6 +58,10 @@ export function InventoryPage({ initialSearch = "" }: InventoryPageProps) {
   const [testingHostId, setTestingHostId] = useState<number | null>(null);
   const [selectedHostId, setSelectedHostId] = useState<number | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showHostForm, setShowHostForm] = useState(false);
+  const [editingHost, setEditingHost] = useState<InventoryHost | null>(null);
+  const [deletingHost, setDeletingHost] = useState<InventoryHost | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -147,6 +155,15 @@ export function InventoryPage({ initialSearch = "" }: InventoryPageProps) {
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
+          </button>
+          <button
+            onClick={() => {
+              setEditingHost(null);
+              setShowHostForm(true);
+            }}
+            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium flex items-center gap-2 cursor-pointer"
+          >
+            + Add Host
           </button>
           <button
             onClick={() => setShowImportModal(true)}
@@ -310,7 +327,16 @@ export function InventoryPage({ initialSearch = "" }: InventoryPageProps) {
                       </button>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">{h.ip_address}</td>
-                    <td className="px-4 py-3">{h.operating_system || "—"}</td>
+                    <td className="px-4 py-3">
+                      <div className="inline-flex items-center gap-2">
+                        <TechnologyLogo
+                          technology={resolveOsTechnology(h.operating_system, h.os_version, h.connection_type)}
+                          size="sm"
+                          tooltip={[h.operating_system, h.os_version].filter(Boolean).join(" ") || h.connection_type}
+                        />
+                        <span>{h.operating_system || "—"}</span>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-xs">{h.os_version || "—"}</td>
                     <td className="px-4 py-3 uppercase text-xs">{h.connection_type}</td>
                     <td className="px-4 py-3 text-xs">{h.group_name || "—"}</td>
@@ -343,6 +369,21 @@ export function InventoryPage({ initialSearch = "" }: InventoryPageProps) {
                         className="px-2.5 py-1 rounded-md bg-teal-500/15 hover:bg-teal-500/25 text-xs text-teal-300"
                       >
                         Details
+                      </button>
+                      <button
+                        onClick={() => {
+                          setEditingHost(h);
+                          setShowHostForm(true);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-blue-500/15 hover:bg-blue-500/25 text-xs text-blue-300"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => setDeletingHost(h)}
+                        className="px-2.5 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-300"
+                      >
+                        Delete
                       </button>
                     </td>
                   </tr>
@@ -380,6 +421,66 @@ export function InventoryPage({ initialSearch = "" }: InventoryPageProps) {
           onClose={() => setShowImportModal(false)}
           onImported={loadData}
         />
+      )}
+
+      {showHostForm && (
+        <HostFormModal
+          host={editingHost}
+          groups={groups}
+          onClose={() => {
+            setShowHostForm(false);
+            setEditingHost(null);
+          }}
+          onSaved={() => {
+            setShowHostForm(false);
+            setEditingHost(null);
+            loadData();
+          }}
+        />
+      )}
+
+      {deletingHost && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-nx bg-nx-surface p-5 shadow-2xl space-y-3">
+            <h3 className="text-base font-semibold text-nx-text">Remove Host from INFRABLE</h3>
+            <p className="text-xs text-nx-muted">
+              Are you sure you want to remove{" "}
+              <span className="font-semibold text-nx-text">{deletingHost.hostname}</span> (
+              <span className="font-mono">{deletingHost.ip_address}</span>)? This removes the host
+              from INFRABLE inventory and preserves historical audit and job records; it does not
+              shut down or modify the remote machine.
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-nx">
+              <button
+                type="button"
+                onClick={() => setDeletingHost(null)}
+                className="px-3 py-1.5 rounded-lg border border-nx text-xs text-nx-muted hover:text-nx-text cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    await deleteHost(deletingHost.id);
+                    setDeletingHost(null);
+                    loadData();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Failed to delete host");
+                    setDeletingHost(null);
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? "Removing..." : "Remove Host"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

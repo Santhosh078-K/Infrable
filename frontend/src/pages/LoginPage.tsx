@@ -28,12 +28,12 @@ interface LoginPageProps {
 
 function NexusMark({ size = 40 }: { size?: number }) {
   return (
-    <img
-      src="/infrable-logo.jpg"
-      alt="INFRABLE"
+    <div
       style={{ width: size, height: size }}
-      className="rounded-2xl object-cover shadow-lg shrink-0"
-    />
+      className="rounded-2xl bg-gradient-to-br from-sky-500 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shrink-0 text-white font-bold text-xl"
+    >
+      I
+    </div>
   );
 }
 
@@ -217,7 +217,7 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
           </button>
         ) : (
           <div className="flex items-center gap-2 text-xs font-semibold text-nx-text">
-            <img src="/infrable-logo.jpg" alt="INFRABLE" className="h-6 w-6 rounded-md object-cover" />
+            <Server size={15} className="text-sky-600 dark:text-sky-400" />
             <span>INFRABLE</span>
           </div>
         )}

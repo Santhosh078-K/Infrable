@@ -19,11 +19,9 @@ export function NexusBrand({ onClick }: { onClick?: () => void }) {
       className="flex items-center gap-2.5 text-left group shrink-0"
       aria-label="INFRABLE Home"
     >
-      <img
-        src="/infrable-logo.jpg"
-        alt="INFRABLE"
-        className="h-9 w-9 rounded-xl object-cover shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/30"
-      />
+      <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/30">
+        <ShieldCheck size={19} strokeWidth={2.2} />
+      </div>
       <span className="text-lg font-bold tracking-tight">
         <span className="text-nx-text">INFRA</span>
         <span className="text-sky-700 dark:text-sky-400">BLE</span>

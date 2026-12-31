@@ -19,6 +19,7 @@ import { SftpTab } from "./SftpTab";
 import { TunnelsTab } from "./TunnelsTab";
 import { WindowsRdpTab } from "./WindowsRdpTab";
 import { VncDesktopTab } from "./VncDesktopTab";
+import { TechnologyLogo } from "../components/common/TechnologyLogo";
 import {
   formatRelativeTime,
   remoteApiFetch,
@@ -200,7 +201,15 @@ export function RemoteAccessPage({ initialSection = "ssh" }: RemoteAccessPagePro
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-bold text-nx-text tracking-tight">Remote Access</h1>
+            <h1 className="text-xl font-bold text-nx-text tracking-tight flex items-center gap-2">
+              <span>Remote Access</span>
+              <span className="inline-flex items-center gap-1">
+                <TechnologyLogo technology="ssh" size="xs" />
+                <TechnologyLogo technology="vnc" size="xs" />
+                <TechnologyLogo technology="rdp" size="xs" />
+                <TechnologyLogo technology="guacamole" size="xs" />
+              </span>
+            </h1>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {remoteHealth && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-nx-surface border border-nx text-nx-secondary">
